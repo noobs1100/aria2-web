@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>aria2-web</title>
+<link rel="icon" href="/icon.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#19283e;font:14px system-ui,sans-serif}
+main{max-width:1280px;margin:auto;padding:0 4%}header,form,nav,footer,.buttons{display:flex;align-items:center;gap:8px}
+header{padding:30px 0 24px;font-size:21px;letter-spacing:-.6px}header img{width:34px}
+small,footer,.muted{font-size:13px;color:#617089;letter-spacing:0}header small{margin-left:auto}
+button,input,select{font:inherit;border:1px solid #d8dfe9;background:white;color:inherit;border-radius:7px;padding:9px 12px}
+button,select{cursor:pointer}button:hover{background:#eef1f7}button:disabled{opacity:.45;cursor:default}
+input{flex:1;min-width:0;padding:12px}form button{background:#245bd6;color:white;padding:12px 18px;border-color:transparent;font-weight:600}form button:hover{background:#1949b8}
+nav{margin:23px 0 12px;flex-wrap:wrap}select{margin-right:auto}
+section{background:white;border:1px solid #dde3ed;border-radius:10px;overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:14px 12px;border-bottom:1px solid #e9edf3}th{background:#f9fafc;color:#596b82;font-weight:600;font-size:12px}
+td:first-child{max-width:clamp(180px,30vw,420px);overflow:hidden;text-overflow:ellipsis;font-weight:500}
+td small{display:block;white-space:normal;overflow-wrap:anywhere;color:#ab3939}
+progress{width:90px;height:10px;margin-right:8px;accent-color:#2666e9}
+.buttons{justify-content:flex-end;gap:5px}.buttons button{padding:5px 9px;font-size:12px}
+.active,.complete{color:#008065}.error,#error{color:#b32830}.paused{color:#99600b}
+#empty{text-align:center;padding:80px 12px;color:#65758b}h3{color:#24354c;margin:10px 0 6px;font-size:16px}
+footer{justify-content:space-between;padding:16px 2px}#error:empty{display:none}
+@media(max-width:700px){header{padding:18px 0}nav>*{font-size:12px;padding:8px}thead{display:none}tr{display:flex;flex-wrap:wrap;align-items:center;padding:12px;gap:10px;border-bottom:1px solid #ddd}td{padding:0;border:none}td:first-child{max-width:100%;width:100%}td:last-child{width:100%}.buttons{justify-content:start}form button{padding:12px}}
+</style>
+<main>
+<header><img src="/icon.svg" alt=""><b>aria2-web</b><a href="/docs" style="font:14px system-ui;color:#245bd6;margin-left:12px">API & keys</a><small id="connection">Connecting…</small></header>
+<form><input id="url" type="url" required placeholder="Paste an HTTP or HTTPS link" aria-label="Download URL"><button>＋ Add</button></form>
+<nav><select aria-label="Filter downloads" id="filter"></select><button data-action="unpauseAll">▷ Resume all</button><button data-action="pauseAll">Ⅱ Pause all</button></nav>
+<p id="error" role="alert"></p>
+<section>
+<table><thead><tr><th>Name</th><th>Size</th><th>Progress</th><th>Status</th><th>Speed</th><th>ETA</th><th></th></tr></thead><tbody></tbody></table>
+<div id="empty" hidden><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#8096b6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><h3>No downloads yet</h3>Paste a direct file link above to get started.</div>
+</section>
+<footer><span id="count"></span><span id="speed"></span></footer>
+</main>
+<script>
+const $=s=>document.querySelector(s), labels={all:'All downloads',active:'Downloading',waiting:'Queued',paused:'Paused',complete:'Completed',error:'Failed'}
+for(const [key,label] of Object.entries(labels)) $('#filter').add(new Option(label,key))
+let tasks=[],busy=false
+async function api(action,id,url){
+ const r=await fetch('/ui',{method:'POST',headers:{'X-Aria-Web':'1'},body:JSON.stringify({action,id,url})})
+ if(!r.ok)throw Error(await r.text())
+ return r.json()
+}
+function size(n){
+ let i=0;while(n>=1024&&i<4){n/=1024;i++}
+ return n.toFixed(i?1:0)+' '+['B','KiB','MiB','GiB','TiB'][i]
+}
+function eta(s){return s<60?Math.ceil(s)+'s':s<3600?Math.ceil(s/60)+'m':Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'}
+function draw(){
+ const filter=$('#filter').value,body=$('tbody'),focus=document.activeElement.dataset
+ body.replaceChildren()
+ for(const t of tasks){
+ const state=t.status
+ if(filter!='all'&&filter!=state)continue
+ const row=body.insertRow(),cell=value=>{const c=row.insertCell();c.textContent=value;return c}
+ const file=t.files[0],name=cell(file.path.split('/').pop()||file.uris[0]?.uri||t.gid)
+ name.title=name.textContent
+ if(t.errorMessage){const msg=document.createElement('small');msg.textContent=t.errorMessage;name.append(msg)}
+ const total=+t.totalLength,done=+t.completedLength,rate=+t.downloadSpeed
+ cell(total?size(total):'—')
+ const pct=state=='complete'?100:total?Math.floor(100*done/total):null
+ const bar=document.createElement('progress');bar.max=100;if(pct!=null)bar.value=pct
+ cell(pct==null?size(done):pct+'%').prepend(bar)
+ cell(labels[state]).className=state
+ cell(rate?size(rate)+'/s':'—');cell(rate&&total?eta((total-done)/rate):'—')
+ const actions=document.createElement('div');actions.className='buttons';cell('').append(actions)
+ function button(action,label){
+ const b=document.createElement('button');b.textContent=label;b.dataset.action=action;b.dataset.id=t.gid;actions.append(b)
+ if(focus.id===t.gid&&focus.action===action)b.focus({preventScroll:true})
+ }
+ if(state=='paused')button('unpause','Resume')
+ if(state=='active'||state=='waiting')button('pause','Pause')
+ if(state=='waiting')button('top','Move to top')
+ if(state=='error')button('retry','Retry')
+ if(['complete','error'].includes(state))button('removeDownloadResult','Clear')
+ else button('remove','Remove')
+ }
+ $('#empty').hidden=!!body.rows.length
+ $('h3').textContent=filter=='all'?'No downloads yet':'No matching downloads'
+ $('#count').textContent=tasks.length+' downloads · '+tasks.filter(t=>t.status=='active').length+' active'
+ $('#speed').textContent='↓ '+size(tasks.reduce((a,t)=>a+Number(t.downloadSpeed),0))+'/s'
+}
+async function refresh(){
+ try{tasks=(await api('list')).flat().filter(t=>t.status!='removed');draw();$('#connection').textContent='● Connected'}
+ catch(e){$('#connection').textContent='Disconnected'}
+}
+async function run(action,id){
+ if(busy)return
+ if(action=='remove'&&!confirm('Remove this download? Partial files will stay on disk.'))return
+ busy=true;$('#error').textContent=''
+ try{await api(action,id,$('#url').value);if(action=='add')$('#url').value='';await refresh()}
+ catch(e){$('#error').textContent=e.message}finally{busy=false}
+}
+$('form').onsubmit=e=>{e.preventDefault();run('add')}
+document.onclick=e=>{const {action,id}=e.target.dataset;if(action)run(action,id)}
+$('#filter').onchange=draw
+refresh();setInterval(()=>{if(!busy&&!document.hidden)refresh()},2000)
+</script>
+</html>

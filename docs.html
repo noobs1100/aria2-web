@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API & keys · aria2-web</title>
+<style>
+body{background:#f5f7fa;color:#19283e;font:14px/1.55 system-ui;margin:28px auto;padding:0 16px;max-width:800px}
+a{color:#245bd6}h1{font-size:24px}h2{font-size:18px;margin-top:0}
+section{background:white;border:1px solid #dde3ed;border-radius:10px;padding:20px;margin:14px 0}
+form,article{display:flex;gap:8px;align-items:center;margin:10px 0;overflow-wrap:anywhere}
+input,button{border:1px solid #d8dfe9;padding:9px;border-radius:6px;background:white;color:inherit;font:inherit}
+input{flex:1;min-width:0}button{cursor:pointer;margin-left:auto}form button{background:#245bd6;color:white}
+pre,output{display:block;background:#edf2fa;border-radius:6px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+output:empty{display:none}td{border-top:1px solid #dde3ed;padding:8px 4px;vertical-align:top}td:first-child{font-family:monospace}
+</style>
+<a href="/">← Downloads</a>
+<h1>API & keys</h1>
+<section><h2>API keys</h2>
+Each key can view and control all downloads. Only the web login can manage keys.
+<form><input placeholder="Key name" aria-label="Key name" required maxlength="80"><button>Create key</button></form>
+<output></output><div id="keys"></div></section>
+<section><h2>POST /api</h2>
+Send JSON with your key in the Authorization header. Set <code>ARIA_KEY</code> to your key before running these examples.
+<pre>curl -H "Authorization: Bearer $ARIA_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"list"}' ORIGIN/api</pre>
+<pre>curl -H "Authorization: Bearer $ARIA_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"add","url":"https://example.org/file.zip"}' ORIGIN/api</pre>
+<pre>curl -H "Authorization: Bearer $ARIA_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"pause","id":"YOUR_GID"}' ORIGIN/api</pre>
+<table>
+<tr><td>list</td><td>Returns three arrays in order [active, waiting (including paused), stopped]. Each item includes gid, status, files, completedLength, totalLength and downloadSpeed. Sizes and bytes per second are decimal strings.</td></tr>
+<tr><td>add</td><td>Pass url for a direct HTTP or HTTPS file. Returns a download ID (gid).</td></tr>
+<tr><td>pause, unpause</td><td>Pass id to pause or resume one job. Returns its gid.</td></tr>
+<tr><td>pauseAll, unpauseAll</td><td>Pause or resume the queue. Returns "OK".</td></tr>
+<tr><td>top</td><td>Move queued id to the front. Returns the new position.</td></tr>
+<tr><td>retry</td><td>Retry failed id. Returns a new gid.</td></tr>
+<tr><td>remove</td><td>Stop and remove id. Files stay on disk. Returns its gid.</td></tr>
+<tr><td>removeDownloadResult</td><td>Clear a stopped id from history. Returns "OK".</td></tr>
+</table>
+<p>Success returns JSON with HTTP 200. Errors are plain text. HTTP 401 means an invalid or missing key. HTTP 400 indicates an invalid request or an aria2 error.</p>
+</section>
+<script>
+for(const pre of document.querySelectorAll('pre'))pre.textContent=pre.textContent.replace('ORIGIN',location.origin)
+const input=document.querySelector('input'),out=document.querySelector('output'),list=document.querySelector('#keys')
+async function update(action,id){
+ try{
+ const r=await fetch('/keys',{method:'POST',headers:{'X-Aria-Web':'1'},body:JSON.stringify({action,id,name:input.value})})
+ if(!r.ok)throw Error(await r.text())
+ const data=await r.json()
+ out.textContent=data.secret?'Copy this key now. It will only appear once.\n'+data.secret:''
+ input.value='';list.replaceChildren()
+ for(const [id,name] of Object.entries(data.keys)){
+ const row=document.createElement('article'),button=document.createElement('button')
+ row.textContent=name+' · '+id;button.textContent='Revoke'
+ button.onclick=()=>{if(confirm('Revoke '+name+'?'))update('revoke',id)}
+ row.append(button);list.append(row)
+ }
+ }catch(e){out.textContent=e.message}
+}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();update('create')}
+update('list')
+</script></html>
