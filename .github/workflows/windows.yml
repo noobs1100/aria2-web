@@ -1,0 +1,17 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    paths: ['install.ps1', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and check authenticated queue
+        shell: powershell
+        env:
+          AW_MODE: windows
+        run: ./install.ps1
