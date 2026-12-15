@@ -14,4 +14,16 @@ jobs:
         shell: powershell
         env:
           AW_MODE: windows
-        run: ./install.ps1
+        run: |
+          try {
+            ./install.ps1
+            if (!(Test-Path "./downloads/.aria2-session")) { throw "Wrong default folder" }
+            $env:ARIA2_WEB_PASSWORD = [guid]::NewGuid().ToString()
+            $env:AW_DIR = "new folder"
+            ./install.ps1
+            if (!(Test-Path "./new folder/.aria2-session")) { throw "Wrong override folder" }
+          } finally {
+            Get-ScheduledTaskInfo aria2-web -ErrorAction SilentlyContinue
+            Get-Content "$env:LOCALAPPDATA/aria2-web/service.log" -ErrorAction SilentlyContinue
+            Get-Content "$env:LOCALAPPDATA/aria2-web/aria2.log" -ErrorAction SilentlyContinue
+          }

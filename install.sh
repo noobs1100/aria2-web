@@ -19,28 +19,79 @@ if [ "$mode" = auto ]; then
   fi
 fi
 echo "Selected $mode"
+start_dir=$PWD
+mkdir -p "$state"
+existing=no
+default_dir=$start_dir/downloads
 if [ "$mode" = docker ] && docker container inspect aria2-web >/dev/null 2>&1; then
+  existing=yes
+  default_dir=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/downloads"}}{{if eq .Type "volume"}}{{.Name}}{{else}}{{.Source}}{{end}}{{end}}{{end}}' aria2-web)
+  [ -n "$default_dir" ] || fail "Existing container lacks a /downloads mount"
+  mapping=$(docker port aria2-web 8080/tcp | head -1)
+  port=${AW_PORT:-${mapping##*:}}
+  bind=${AW_BIND:-${mapping%:*}}
+elif [ "$mode" != docker ] && [ -s "$state/directory" ]; then
+  default_dir=$(cat "$state/directory")
+fi
+password=${ARIA2_WEB_PASSWORD:-}
+dir=${AW_DIR:-}
+if [ "${AW_NONINTERACTIVE:-0}" != 1 ] && ( : </dev/tty ) 2>/dev/null; then
+  if [ -z "$password" ]; then
+    printf 'Admin password (blank keeps existing or generates one): ' >/dev/tty
+    saved=$(stty -g </dev/tty)
+    trap 'stty "$saved" </dev/tty' EXIT
+    trap 'exit 1' INT TERM HUP
+    stty -echo </dev/tty
+    IFS= read -r password </dev/tty || exit 1
+    stty "$saved" </dev/tty
+    trap - EXIT INT TERM HUP
+    printf '\n' >/dev/tty
+  fi
+  if [ -z "$dir" ]; then
+    printf 'Download folder [%s]: ' "$default_dir" >/dev/tty
+    IFS= read -r dir </dev/tty || exit 1
+  fi
+fi
+if [ "$existing" = yes ] && [ -z "$password$dir${AW_PORT:-}${AW_BIND:-}" ]; then
   docker update --restart unless-stopped aria2-web >/dev/null
   docker start aria2-web >/dev/null
-  echo "Kept existing container, credentials and storage."
   docker port aria2-web
   exit 0
 fi
-mkdir -p "$state"
-cd "$state"
-if [ -n "${ARIA2_WEB_PASSWORD:-}" ]; then
-  printf '%s\n' "$ARIA2_WEB_PASSWORD" > password
-elif [ ! -s password ]; then
-  head -c 24 /dev/urandom | base64 > password
-fi
-chmod 600 password
-export ARIA2_WEB_PASSWORD="$(cat password)"
-[ -n "$ARIA2_WEB_PASSWORD" ] || fail "Empty password"
-if [ "$mode" = docker ]; then
-  mount=${AW_DIR:-aria2-data}
-  docker run -d --name aria2-web --restart unless-stopped -e ARIA2_WEB_PASSWORD \
-    -p "$bind:$port:8080" -v "$mount:/downloads" "ghcr.io/noobs1100/aria2-web:$version"
+if [ -n "$dir" ]; then
+  case "$dir" in /*) ;; *) dir=$start_dir/$dir;; esac
 else
+  dir=$default_dir
+fi
+case "$dir" in /*) mkdir -p "$dir"; dir=$(cd "$dir" && pwd);; esac
+cd "$state"
+if [ -z "$password" ] && [ "$existing" = yes ]; then
+  password=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' aria2-web | sed -n 's/^ARIA2_WEB_PASSWORD=//p')
+fi
+if [ -z "$password" ] && [ -s password ]; then password=$(cat password); fi
+if [ -z "$password" ]; then password=$(head -c 24 /dev/urandom | base64); fi
+export ARIA2_WEB_PASSWORD="$password"
+[ -n "$password" ] || fail "Empty password"
+backup=
+if [ "$mode" = docker ]; then
+  image=ghcr.io/noobs1100/aria2-web:$version
+  if [ "$existing" = yes ]; then
+    image=$(docker inspect -f '{{.Image}}' aria2-web)
+    backup=aria2-web-previous-$$
+    docker stop aria2-web >/dev/null
+    docker rename aria2-web "$backup"
+    rollback(){
+      docker rm -f aria2-web >/dev/null 2>&1 || :
+      docker rename "$backup" aria2-web
+      docker start aria2-web >/dev/null
+    }
+    trap rollback EXIT
+  fi
+  docker run -d --name aria2-web --restart unless-stopped -e ARIA2_WEB_PASSWORD \
+    -p "$bind:$port:8080" -v "$dir:/downloads" "$image"
+else
+  printf '%s\n' "$password" > password
+  chmod 600 password
   os=linux
   case "$mode" in
     homedroid)
@@ -92,10 +143,6 @@ else
     bind=${AW_BIND:-${old%:*}}
     port=${AW_PORT:-${old##*:}}
   fi
-  if [ -s directory ] && [ -z "${AW_DIR:-}" ]; then AW_DIR=$(cat directory); fi
-  dir=${AW_DIR:-$HOME/aria2-web/downloads}
-  case "$dir" in /*) ;; *) fail "AW_DIR needs an absolute path";; esac
-  mkdir -p "$dir"
   printf '%s\n' "$bind:$port" > listen
   printf '%s\n' "$dir" > directory
   cat > run <<'RUN'
@@ -179,6 +226,12 @@ host=$bind
 i=0
 while [ "$i" -lt 15 ]; do
   if printf 'user = "admin:%s"\n' "$(printf '%s' "$ARIA2_WEB_PASSWORD" | sed 's/[\\"]/\\&/g')" | curl -q -K - --noproxy '*' -fsS --max-time 3 -H 'X-Aria-Web: 1' -d '{"action":"list"}' "http://$host:$port/ui" >/dev/null 2>&1; then
+    if [ "$mode" = docker ]; then
+      trap - EXIT
+      printf '%s\n' "$password" > password
+      chmod 600 password
+      if [ -n "$backup" ]; then docker rm "$backup" >/dev/null; fi
+    fi
     echo "Ready on $bind:$port. Login admin. Read password with cat $state/password"
     exit 0
   fi
