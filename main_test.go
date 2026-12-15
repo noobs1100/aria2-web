@@ -4,23 +4,26 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestDirectLinks(t *testing.T) {
+	downloadRoot = t.TempDir()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"result":"ok"}`))
 	}))
 	defer server.Close()
 	endpoint = server.URL
 	for _, link := range []string{"https://example.org/releases.zip?key=1", "http://example.org/file"} {
-		if _, err := add(link); err != nil {
+		if _, err := add(link, ""); err != nil {
 			t.Error(err)
 		}
 	}
 	for _, link := range []string{"file:///tmp/file", "ftp://example.org/file", "magnet:?xt=urn:btih:123", "https://example.org/x%2ETORRENT?q=1", "http:///missing"} {
-		if _, err := add(link); err == nil {
+		if _, err := add(link, ""); err == nil {
 			t.Errorf("accepted %s", link)
 		}
 	}
@@ -63,5 +66,31 @@ func TestKeys(t *testing.T) {
 	}
 	if request("/api", `{"action":"list"}`, result.Secret).Code != 401 {
 		t.Fatal("revoked key accepted")
+	}
+}
+
+func TestDestination(t *testing.T) {
+	downloadRoot = t.TempDir()
+	for _, test := range []struct {
+		input string
+		save  bool
+		want  string
+	}{
+		{"", false, "."}, {"Videos/Series", true, "Videos/Series"}, {"Music", false, "Music"}, {"", false, "Videos/Series"}, {".", false, "."}, {"", true, "."}, {"", false, "."},
+	} {
+		got, err := destination(test.input, test.save)
+		if err != nil || got != filepath.Join(downloadRoot, test.want) {
+			t.Fatalf("%q: %s %v", test.input, got, err)
+		}
+	}
+	for _, bad := range []string{"../escape", "/root", "C:\\tmp", "a/../x", ".aria2-session"} {
+		if _, err := destination(bad, false); err == nil {
+			t.Error(bad)
+		}
+	}
+	if os.Symlink(t.TempDir(), filepath.Join(downloadRoot, "link")) == nil {
+		if _, err := destination("link/outside", false); err == nil {
+			t.Error("followed link")
+		}
 	}
 }

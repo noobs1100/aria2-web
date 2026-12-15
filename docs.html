@@ -32,7 +32,7 @@ Send JSON with your key in the Authorization header. Set <code>ARIA_KEY</code> t
   -d '{"action":"pause","id":"YOUR_GID"}' ORIGIN/api</pre>
 <table>
 <tr><td>list</td><td>Returns three arrays in order [active, waiting (including paused), stopped]. Each item includes gid, status, files, completedLength, totalLength and downloadSpeed. Sizes and bytes per second are decimal strings.</td></tr>
-<tr><td>add</td><td>Pass url for a direct HTTP or HTTPS file. Returns a download ID (gid).</td></tr>
+<tr><td>add</td><td>Pass url for a direct HTTP or HTTPS file. Optional folder selects a subfolder such as Videos/Series. Omit it to use the saved default or pass "." to use the root. Returns a download ID (gid).</td></tr>
 <tr><td>pause, unpause</td><td>Pass id to pause or resume one job. Returns its gid.</td></tr>
 <tr><td>pauseAll, unpauseAll</td><td>Pause or resume the queue. Returns "OK".</td></tr>
 <tr><td>top</td><td>Move queued id to the front. Returns the new position.</td></tr>

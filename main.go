@@ -52,18 +52,22 @@ func rpc(method string, args ...any) (json.RawMessage, error) {
 	return response.Result, nil
 }
 
-func add(raw string) (json.RawMessage, error) {
+func add(raw, folder string) (json.RawMessage, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") || strings.HasSuffix(strings.ToLower(strings.TrimRight(u.Path, "/ ")), ".torrent") {
 		return nil, errors.New("Enter a direct HTTP or HTTPS file URL. Torrents are disabled.")
 	}
-	return rpc("addUri", []string{u.String()})
+	dir, e := destination(folder, false)
+	if e != nil {
+		return nil, e
+	}
+	return rpc("addUri", []string{u.String()}, map[string]string{"dir": dir})
 }
 
-func action(name, id, raw string) (any, error) {
+func action(name, id, raw, folder string) (any, error) {
 	switch name {
 	case "list":
-		keys := []string{"gid", "status", "totalLength", "completedLength", "downloadSpeed", "files", "errorMessage"}
+		keys := []string{"gid", "dir", "status", "totalLength", "completedLength", "downloadSpeed", "files", "errorMessage"}
 		active, e := rpc("tellActive", keys)
 		if e != nil {
 			return nil, e
@@ -75,7 +79,7 @@ func action(name, id, raw string) (any, error) {
 		stopped, e := rpc("tellStopped", -1, 1000, keys)
 		return []json.RawMessage{active, waiting, stopped}, e
 	case "add":
-		return add(raw)
+		return add(raw, folder)
 	case "pauseAll", "unpauseAll":
 		return rpc(name)
 	case "pause", "unpause", "remove", "removeDownloadResult":
@@ -83,18 +87,22 @@ func action(name, id, raw string) (any, error) {
 	case "top":
 		return rpc("changePosition", id, 0, "POS_SET")
 	case "retry":
-		data, e := rpc("tellStatus", id, []string{"files", "status"})
+		data, e := rpc("tellStatus", id, []string{"files", "status", "dir"})
 		if e != nil {
 			return nil, e
 		}
 		var task struct {
-			Status string
-			Files  []struct{ Uris []struct{ URI string } }
+			Status, Dir string
+			Files       []struct{ Uris []struct{ URI string } }
 		}
 		if json.Unmarshal(data, &task) != nil || task.Status != "error" || len(task.Files) == 0 || len(task.Files[0].Uris) == 0 {
 			return nil, errors.New("No failed URL to retry")
 		}
-		result, e := add(task.Files[0].Uris[0].URI)
+		relative, e := filepath.Rel(downloadRoot, task.Dir)
+		if e != nil {
+			return nil, e
+		}
+		result, e := add(task.Files[0].Uris[0].URI, relative)
 		if e == nil {
 			_, e = rpc("removeDownloadResult", id)
 		}
@@ -132,12 +140,23 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		manageKeys(w, r)
 		return
 	}
-	var req struct{ Action, ID, URL string }
+	var req struct{ Action, ID, URL, Folder string }
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&req) != nil {
 		http.Error(w, "Invalid request", 400)
 		return
 	}
-	result, e := action(req.Action, req.ID, req.URL)
+	if r.URL.Path == "/ui" && (req.Action == "folder" || req.Action == "saveFolder") {
+		path, e := destination(req.Folder, req.Action == "saveFolder")
+		if e != nil {
+			http.Error(w, e.Error(), 400)
+			return
+		}
+		rel, _ := filepath.Rel(downloadRoot, path)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"root": downloadRoot, "folder": filepath.ToSlash(rel)})
+		return
+	}
+	result, e := action(req.Action, req.ID, req.URL, req.Folder)
 	if e != nil {
 		http.Error(w, e.Error(), 400)
 		return
@@ -173,6 +192,7 @@ func main() {
 	if lock != file {
 		file.Close()
 	}
+	downloadRoot = root
 	initAccess(root)
 	web, e := net.Listen("tcp", *addr)
 	if e != nil {

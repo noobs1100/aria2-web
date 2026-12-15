@@ -24,10 +24,15 @@ progress{width:90px;height:10px;margin-right:8px;accent-color:#2666e9}
 #empty{text-align:center;padding:80px 12px;color:#65758b}h3{color:#24354c;margin:10px 0 6px;font-size:16px}
 footer{justify-content:space-between;padding:16px 2px}#error:empty{display:none}
 @media(max-width:700px){header{padding:18px 0}nav>*{font-size:12px;padding:8px}thead{display:none}tr{display:flex;flex-wrap:wrap;align-items:center;padding:12px;gap:10px;border-bottom:1px solid #ddd}td{padding:0;border:none}td:first-child{max-width:100%;width:100%}td:last-child{width:100%}.buttons{justify-content:start}form button{padding:12px}}
+.destination{display:flex;align-items:center;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
+.destination input{padding:9px;min-width:100px}
+#defaultFolder{overflow-wrap:anywhere}
 </style>
 <main>
 <header><img src="/icon.svg" alt=""><b>aria2-web</b><a href="/docs" style="font:14px system-ui;color:#245bd6;margin-left:12px">API & keys</a><small id="connection">Connecting…</small></header>
 <form><input id="url" type="url" required placeholder="Paste an HTTP or HTTPS link" aria-label="Download URL"><button>＋ Add</button></form>
+<div class="destination"><label for="folder">Save to</label><input id="folder" placeholder="Default folder" autocomplete="off"><button id="saveFolder" type="button">Save as default</button></div>
+<small id="defaultFolder" role="status"></small>
 <nav><select aria-label="Filter downloads" id="filter"></select><button data-action="unpauseAll">▷ Resume all</button><button data-action="pauseAll">Ⅱ Pause all</button></nav>
 <p id="error" role="alert"></p>
 <section>
@@ -40,8 +45,8 @@ footer{justify-content:space-between;padding:16px 2px}#error:empty{display:none}
 const $=s=>document.querySelector(s), labels={all:'All downloads',active:'Downloading',waiting:'Queued',paused:'Paused',complete:'Completed',error:'Failed'}
 for(const [key,label] of Object.entries(labels)) $('#filter').add(new Option(label,key))
 let tasks=[],busy=false
-async function api(action,id,url){
- const r=await fetch('/ui',{method:'POST',headers:{'X-Aria-Web':'1'},body:JSON.stringify({action,id,url})})
+async function api(action,id,url,folder){
+ const r=await fetch('/ui',{method:'POST',headers:{'X-Aria-Web':'1'},body:JSON.stringify({action,id,url,folder})})
  if(!r.ok)throw Error(await r.text())
  return r.json()
 }
@@ -58,7 +63,8 @@ function draw(){
  if(filter!='all'&&filter!=state)continue
  const row=body.insertRow(),cell=value=>{const c=row.insertCell();c.textContent=value;return c}
  const file=t.files[0],name=cell(file.path.replaceAll('\\','/').split('/').pop()||file.uris[0]?.uri||t.gid)
- name.title=name.textContent
+ name.title=file.path||name.textContent
+ if(t.dir){const path=document.createElement('small');path.className='muted';path.style.color='#617089';path.textContent=t.dir;name.append(path)}
  if(t.errorMessage){const msg=document.createElement('small');msg.textContent=t.errorMessage;name.append(msg)}
  const total=+t.totalLength,done=+t.completedLength,rate=+t.downloadSpeed
  cell(total?size(total):'—')
@@ -92,12 +98,23 @@ async function run(action,id){
  if(busy)return
  if(action=='remove'&&!confirm('Remove this download? Partial files will stay on disk.'))return
  busy=true;$('#error').textContent=''
- try{await api(action,id,$('#url').value);if(action=='add')$('#url').value='';await refresh()}
+ try{await api(action,id,$('#url').value,action=='add'?$('#folder').value.trim():undefined);if(action=='add'){$('#url').value='';$('#folder').value=''}await refresh()}
  catch(e){$('#error').textContent=e.message}finally{busy=false}
 }
 $('form').onsubmit=e=>{e.preventDefault();run('add')}
 document.onclick=e=>{const {action,id}=e.target.dataset;if(action)run(action,id)}
 $('#filter').onchange=draw
+async function loadFolder(save=false){
+ const input=$('#folder')
+ try{
+  const {root,folder}=await api(save?'saveFolder':'folder',null,null,save?input.value.trim():undefined)
+  input.placeholder=folder==='.'?'Default folder':folder
+  $('#defaultFolder').textContent=(save?'Saved default: ':'Default: ')+root+(folder==='.'?'':'/'+folder)+' · Enter a subfolder or . for the root'
+  if(save){input.value='';$('#error').textContent=''}
+ }catch(e){$('#error').textContent=e.message}
+}
+$('#saveFolder').onclick=()=>loadFolder(true)
+loadFolder()
 refresh();setInterval(()=>{if(!busy&&!document.hidden)refresh()},2000)
 </script>
 </html>
