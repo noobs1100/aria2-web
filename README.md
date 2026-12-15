@@ -15,6 +15,10 @@ Magnet links and URLs ending in `.torrent` are rejected. Automatic torrent and M
 
 ## One-command setup
 
+Setup asks for an **admin password** and a **download folder**. Press Enter for a generated password and `./downloads` inside the directory where you ran setup. Blank answers on a rerun keep your existing settings. To skip either prompt, set `ARIA2_WEB_PASSWORD` or `AW_DIR` before running setup. Set `AW_NONINTERACTIVE=1` to skip both prompts.
+
+Rerun the installer with a new password to change it. Changing the root folder leaves the old downloads, queue, saved default and API keys in their original folder. Changing settings on a Docker installation recreates the container. The installer preserves the image, mapped web port and download mount unless overridden. Use your own deployment configuration for containers with custom options.
+
 ### Windows PowerShell
 
 Run this in PowerShell on Windows x64. [Review the installer](install.ps1) before running it.
@@ -23,7 +27,7 @@ Run this in PowerShell on Windows x64. [Review the installer](install.ps1) befor
 irm https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.ps1 | iex
 ```
 
-The installer uses Docker Desktop when its Linux engine is running. Otherwise it downloads and verifies the Windows binaries, starts a scheduled task named `aria2-web` and runs it at each sign-in. Native downloads go to `%USERPROFILE%\Downloads\aria2-web`. The scheduled task runs as your user and requires a signed-in session.
+The installer uses Docker Desktop when its Linux engine is running. Otherwise it downloads and verifies the Windows binaries, starts a scheduled task named `aria2-web` and runs it at each sign-in. The scheduled task runs as your user and requires a signed-in session.
 
 Open [localhost:8181](http://127.0.0.1:8181) as **admin**. Read the generated password in PowerShell with
 
@@ -37,7 +41,7 @@ To force native Windows mode and allow LAN access on a trusted network, use
 $env:AW_MODE='windows'; $env:AW_BIND='0.0.0.0'; irm https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.ps1 | iex
 ```
 
-Windows Firewall may require an inbound rule for LAN access. Set `$env:ARIA2_WEB_PASSWORD`, `$env:AW_DIR` or `$env:AW_PORT` before installation to customize the password, folder or port. Existing Docker containers retain their settings.
+Windows Firewall may require an inbound rule for LAN access. Set `$env:ARIA2_WEB_PASSWORD`, `$env:AW_DIR` or `$env:AW_PORT` before installation to customize the password, folder or port.
 
 ### Linux and Android
 
@@ -63,8 +67,8 @@ curl -fsSL https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.sh
 ```
 
 - Set `AW_MODE` to `docker`, `systemd`, `termux` or `homedroid` to force a mode. The systemd mode needs a working user session and may use sudo to install aria2.
-- Set `AW_DIR` to an absolute writable download directory. Defaults are the Docker volume `aria2-data` or `~/aria2-web/downloads` for services. The container uses UID 1000.
-- An existing Docker container named `aria2-web` keeps its image, ports, credentials and storage. The installer starts it and sets its restart policy. The manual commands below are alternatives to the installer.
+- Set `AW_DIR` to a writable directory, for example `/hdd/hdd3/media`. Relative paths start at the directory where you run setup. The container uses UID 1000.
+- With no overrides the installer starts an existing `aria2-web` container and sets its restart policy. The manual commands below are alternatives to the installer.
 - Manage the service with `docker restart aria2-web`, `systemctl --user restart aria2-web`, or `sv restart aria2-web` on Termux. For HomeDroid use `sh ~/.local/share/aria2-web/service stop` or `sh ~/.local/share/aria2-web/service start`. The HomeDroid installer adds a startup line to `~/.mkshrc`. Its log is at `~/.local/share/aria2-web/log`.
 
 ## Docker
@@ -145,6 +149,12 @@ export ARIA2_ANDROID_PREFIX="$PWD/term"
 /system/bin/linker64 "$PWD/aria2-web" -listen 127.0.0.1:8080
 ```
 
+## Choose a download folder
+
+In **Save to**, enter a relative folder such as `Videos/Series` and click **Add** for a one-off download. Click **Save as default** to use that folder for future downloads. Leave the field empty when adding a link to use the saved default. Save `.` to reset the default to the configured root.
+
+The server creates missing subfolders under the setup directory. Absolute paths, parent traversal and symbolic links are rejected. Inside Docker the root appears as `/downloads`. Existing jobs keep their original destinations.
+
 ## API
 
 Open **API & keys** at `/docs`, give the key a name and select **Create key**. Copy it immediately. Only the name and hash are stored. Keys can read download URLs and control every job. Only the admin login can create or revoke keys.
@@ -154,7 +164,7 @@ Set `ARIA_KEY` to your key. These examples use the Docker port. For the binary, 
 ```sh
 curl -fsS -H "Authorization: Bearer $ARIA_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"action":"add","url":"https://example.org/file.zip"}' \
+  -d '{"action":"add","url":"https://example.org/file.zip","folder":"Archives"}' \
   http://127.0.0.1:8081/api
 
 curl -fsS -H "Authorization: Bearer $ARIA_KEY" \
@@ -162,7 +172,7 @@ curl -fsS -H "Authorization: Bearer $ARIA_KEY" \
   -d '{"action":"list"}' http://127.0.0.1:8081/api
 ```
 
-The list response contains three arrays in order — active, waiting (including paused), and stopped. Use a job's `gid` as the `id` for actions such as `{"action":"pause","id":"YOUR_GID"}`. See `/docs` for all actions and responses.
+The optional `folder` field overrides the default for one job. The list response contains three arrays in order — active, waiting (including paused), and stopped. Use a job's `gid` as the `id` for actions such as `{"action":"pause","id":"YOUR_GID"}`. See `/docs` for all actions and responses.
 
 ## Storage and restarts
 
