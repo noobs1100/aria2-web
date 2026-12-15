@@ -57,7 +57,7 @@ function draw(){
  const state=t.status
  if(filter!='all'&&filter!=state)continue
  const row=body.insertRow(),cell=value=>{const c=row.insertCell();c.textContent=value;return c}
- const file=t.files[0],name=cell(file.path.split('/').pop()||file.uris[0]?.uri||t.gid)
+ const file=t.files[0],name=cell(file.path.replaceAll('\\','/').split('/').pop()||file.uris[0]?.uri||t.gid)
  name.title=name.textContent
  if(t.errorMessage){const msg=document.createElement('small');msg.textContent=t.errorMessage;name.append(msg)}
  const total=+t.totalLength,done=+t.completedLength,rate=+t.downloadSpeed

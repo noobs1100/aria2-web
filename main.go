@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -164,9 +165,13 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
-	defer file.Close()
-	if syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+	lock, e := lockDirectory(file)
+	if e != nil {
 		log.Fatal("Download directory already in use")
+	}
+	defer lock.Close()
+	if lock != file {
+		file.Close()
 	}
 	initAccess(root)
 	web, e := net.Listen("tcp", *addr)
@@ -193,6 +198,9 @@ func main() {
 		cmd = exec.Command("/system/bin/linker64", append(args, cmd.Args[1:]...)...)
 		cmd.Env = append(os.Environ(), "LD_LIBRARY_PATH="+filepath.Join(prefix, "lib"), "OPENSSL_MODULES="+filepath.Join(prefix, "lib/ossl-modules"))
 	}
+	if runtime.GOOS == "windows" {
+		cmd.Args = append(cmd.Args, fmt.Sprintf("--stop-with-process=%d", os.Getpid()))
+	}
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	signals := make(chan os.Signal, 1)
@@ -215,7 +223,16 @@ func main() {
 		log.Fatalf("aria2 exited: %v", e)
 	case <-signals:
 		server.Close()
-		cmd.Process.Signal(syscall.SIGTERM)
-		<-done
+		if runtime.GOOS == "windows" {
+			_, _ = rpc("shutdown")
+		} else {
+			cmd.Process.Signal(syscall.SIGTERM)
+		}
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			cmd.Process.Kill()
+			<-done
+		}
 	}
 }
