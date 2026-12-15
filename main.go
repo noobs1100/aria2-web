@@ -145,15 +145,24 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request", 400)
 		return
 	}
-	if r.URL.Path == "/ui" && (req.Action == "folder" || req.Action == "saveFolder") {
-		path, e := destination(req.Folder, req.Action == "saveFolder")
+	if r.URL.Path == "/ui" && (req.Action == "folder" || req.Action == "saveFolder" || req.Action == "pinFolder" || req.Action == "unpinFolder") {
+		saved, e := locations(req.Action, req.Folder)
+		if e != nil {
+			http.Error(w, e.Error(), 400)
+			return
+		}
+		folder := ""
+		if req.Action == "saveFolder" {
+			folder = req.Folder
+		}
+		path, e := destination(folder, req.Action == "saveFolder")
 		if e != nil {
 			http.Error(w, e.Error(), 400)
 			return
 		}
 		rel, _ := filepath.Rel(downloadRoot, path)
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"root": downloadRoot, "folder": filepath.ToSlash(rel)})
+		json.NewEncoder(w).Encode(map[string]any{"root": downloadRoot, "folder": filepath.ToSlash(rel), "locations": saved})
 		return
 	}
 	result, e := action(req.Action, req.ID, req.URL, req.Folder)

@@ -153,6 +153,8 @@ export ARIA2_ANDROID_PREFIX="$PWD/term"
 
 In **Save to**, enter a relative folder such as `Videos/Series` and click **Add** for a one-off download. Click **Save as default** to use that folder for future downloads. Leave the field empty when adding a link to use the saved default. Save `.` to reset the default to the configured root.
 
+Select **Save location** to keep a reusable shortcut for the folder you entered. Tap a shortcut to use it for the next download. Select **Save as default** to make it the default instead. Shortcuts are shared across browsers on the same server. Removing a shortcut with **×** leaves its files intact.
+
 The server creates missing subfolders under the setup directory. Absolute paths, parent traversal and symbolic links are rejected. Inside Docker the root appears as `/downloads`. Existing jobs keep their original destinations.
 
 ## API

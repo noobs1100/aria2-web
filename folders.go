@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -45,21 +47,70 @@ func destination(folder string, save bool) (string, error) {
 		}
 	}
 	if save {
-		f, e := os.CreateTemp(downloadRoot, ".folder-*")
-		if e != nil {
-			return "", e
-		}
-		defer os.Remove(f.Name())
-		_, e = f.WriteString(folder)
-		if err := f.Close(); e == nil {
-			e = err
-		}
-		if e != nil {
-			return "", e
-		}
-		if e = os.Rename(f.Name(), settings); e != nil {
+		if e := saveSetting(settings, []byte(folder)); e != nil {
 			return "", e
 		}
 	}
 	return path, nil
+}
+
+func saveSetting(settings string, data []byte) error {
+	f, e := os.CreateTemp(downloadRoot, ".folder-*")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	_, e = f.Write(data)
+	if err := f.Close(); e == nil {
+		e = err
+	}
+	if e != nil {
+		return e
+	}
+	return os.Rename(f.Name(), settings)
+}
+
+func locations(action, folder string) ([]string, error) {
+	if action == "pinFolder" {
+		if strings.TrimSpace(folder) == "" {
+			return nil, errors.New("Enter a folder to save")
+		}
+		path, err := destination(folder, false)
+		if err != nil {
+			return nil, err
+		}
+		rel, err := filepath.Rel(downloadRoot, path)
+		if err != nil {
+			return nil, err
+		}
+		folder = filepath.ToSlash(rel)
+	}
+	folderMu.Lock()
+	defer folderMu.Unlock()
+	file := filepath.Join(downloadRoot, ".aria2-web-locations")
+	list := []string{}
+	data, err := os.ReadFile(file)
+	if err == nil {
+		if err = json.Unmarshal(data, &list); err != nil {
+			return nil, err
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	switch action {
+	case "pinFolder":
+		if slices.Contains(list, folder) {
+			return list, nil
+		}
+		list = append(list, folder)
+	case "unpinFolder":
+		list = slices.DeleteFunc(list, func(entry string) bool { return entry == folder })
+	default:
+		return list, nil
+	}
+	data, err = json.Marshal(list)
+	if err != nil {
+		return nil, err
+	}
+	return list, saveSetting(file, data)
 }

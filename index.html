@@ -27,12 +27,18 @@ footer{justify-content:space-between;padding:16px 2px}#error:empty{display:none}
 .destination{display:flex;align-items:center;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
 .destination input{padding:9px;min-width:100px}
 #defaultFolder{overflow-wrap:anywhere}
+#locations{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+#locations span{display:flex;max-width:100%}
+#locations button{padding:7px 10px;font-size:13px;color:#245bd6;background:#edf3ff;border-color:#d1dffc;border-radius:7px 0 0 7px;overflow-wrap:anywhere}
+#locations button+button{border-left:0;border-radius:0 7px 7px 0;color:#596b82}
+#locations button:hover,#locations button[aria-pressed=true]{background:#d5e4ff}
+@media(max-width:560px){.destination input{flex-basis:70%}.destination button{flex:1}}
 </style>
 <main>
 <header><img src="/icon.svg" alt=""><b>aria2-web</b><a href="/docs" style="font:14px system-ui;color:#245bd6;margin-left:12px">API & keys</a><small id="connection">Connecting…</small></header>
 <form><input id="url" type="url" required placeholder="Paste an HTTP or HTTPS link" aria-label="Download URL"><button>＋ Add</button></form>
-<div class="destination"><label for="folder">Save to</label><input id="folder" placeholder="Default folder" autocomplete="off"><button id="saveFolder" type="button">Save as default</button></div>
-<small id="defaultFolder" role="status"></small>
+<div class="destination"><label for="folder">Save to</label><input id="folder" placeholder="Default folder" autocomplete="off"><button id="pinFolder" type="button">Save location</button><button id="saveFolder" type="button">Save as default</button></div>
+<small id="defaultFolder" role="status"></small><div id="locations" aria-label="Saved locations"></div>
 <nav><select aria-label="Filter downloads" id="filter"></select><button data-action="unpauseAll">▷ Resume all</button><button data-action="pauseAll">Ⅱ Pause all</button></nav>
 <p id="error" role="alert"></p>
 <section>
@@ -98,22 +104,42 @@ async function run(action,id){
  if(busy)return
  if(action=='remove'&&!confirm('Remove this download? Partial files will stay on disk.'))return
  busy=true;$('#error').textContent=''
- try{await api(action,id,$('#url').value,action=='add'?$('#folder').value.trim():undefined);if(action=='add'){$('#url').value='';$('#folder').value=''}await refresh()}
+ try{await api(action,id,$('#url').value,action=='add'?$('#folder').value.trim():undefined);if(action=='add'){$('#url').value='';$('#folder').value='';selectLocation()}await refresh()}
  catch(e){$('#error').textContent=e.message}finally{busy=false}
 }
 $('form').onsubmit=e=>{e.preventDefault();run('add')}
 document.onclick=e=>{const {action,id}=e.target.dataset;if(action)run(action,id)}
 $('#filter').onchange=draw
-async function loadFolder(save=false){
+function selectLocation(){
+ for(const b of $('#locations').querySelectorAll('[data-folder]'))b.setAttribute('aria-pressed',String(b.dataset.folder===$('#folder').value))
+}
+async function loadFolder(action='folder',value){
  const input=$('#folder')
  try{
-  const {root,folder}=await api(save?'saveFolder':'folder',null,null,save?input.value.trim():undefined)
+  const {root,folder,locations}=await api(action,null,null,value)
   input.placeholder=folder==='.'?'Default folder':folder
-  $('#defaultFolder').textContent=(save?'Saved default: ':'Default: ')+root+(folder==='.'?'':'/'+folder)+' · Enter a subfolder or . for the root'
-  if(save){input.value='';$('#error').textContent=''}
+  $('#defaultFolder').textContent='Default: '+root+(folder==='.'?'':'/'+folder)
+  const list=$('#locations')
+  list.replaceChildren()
+  for(const path of locations){
+   const row=document.createElement('span'),pick=document.createElement('button'),remove=document.createElement('button')
+   pick.textContent=path==='.'?root:path
+   pick.dataset.folder=path
+   pick.onclick=()=>{input.value=path;selectLocation()}
+   remove.textContent='×'
+   remove.setAttribute('aria-label','Remove shortcut for '+path)
+   remove.onclick=()=>{if(confirm('Remove the shortcut for '+path+'? Files stay on disk.'))loadFolder('unpinFolder',path)}
+   row.append(pick,remove);list.append(row)
+  }
+  if(action==='saveFolder')input.value=''
+  if(action==='unpinFolder'&&input.value===value)input.value=''
+  selectLocation()
+  $('#error').textContent=''
  }catch(e){$('#error').textContent=e.message}
 }
-$('#saveFolder').onclick=()=>loadFolder(true)
+$('#folder').oninput=selectLocation
+$('#saveFolder').onclick=()=>loadFolder('saveFolder',$('#folder').value.trim())
+$('#pinFolder').onclick=()=>loadFolder('pinFolder',$('#folder').value.trim())
 loadFolder()
 refresh();setInterval(()=>{if(!busy&&!document.hidden)refresh()},2000)
 </script>

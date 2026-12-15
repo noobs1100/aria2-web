@@ -94,3 +94,29 @@ func TestDestination(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedLocations(t *testing.T) {
+	downloadRoot = t.TempDir()
+	for _, name := range []string{"Movies", "Shows/Drama", "Movies"} {
+		if _, err := locations("pinFolder", name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := locations("pinFolder", "../outside"); err == nil {
+		t.Fatal("accepted traversal")
+	}
+	list, err := locations("folder", "")
+	if err != nil || strings.Join(list, ",") != "Movies,Shows/Drama" {
+		t.Fatal(list, err)
+	}
+	list, err = locations("unpinFolder", "Movies")
+	if err != nil || len(list) != 1 || list[0] != "Shows/Drama" {
+		t.Fatal(list, err)
+	}
+	if _, err = os.Stat(filepath.Join(downloadRoot, "Movies")); err != nil {
+		t.Fatal(err)
+	}
+	if path, err := destination("", false); err != nil || path != downloadRoot {
+		t.Fatal(path, err)
+	}
+}
