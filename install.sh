@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 umask 077
-version=v1.0.2
+version=v1.0.3
 base=https://github.com/noobs1100/aria2-web/releases/download/$version
 mode=${AW_MODE:-auto}
 port=${AW_PORT:-8181}
@@ -127,9 +127,9 @@ else
     *) fail "AW_MODE must be docker, systemd, termux or homedroid";;
   esac
   case "$os-$(uname -m)" in
-    linux-x86_64) arch=amd64; hash=6e1244408abc4449eddf31923701dbbbaf74d27ebc2bc682a08fafc935b5c7a6;;
-    linux-aarch64|linux-arm64) arch=arm64; hash=c9fc14e4db702ee248861c7ec025bfa894e5de9cd0a86b87a8c2a0cc7c73bd3e;;
-    android-aarch64|android-arm64) arch=arm64; hash=71cdb6aa821bf4d904c1c97e5eea067905b710c5b3d2b66d6d3cf16268832a9f;;
+    linux-x86_64) arch=amd64; hash=df4ca4bb07c73f7b8ee3cc826f0560b27116cbed1734276fe3238d63dd604470;;
+    linux-aarch64|linux-arm64) arch=arm64; hash=1062f807dbc65b665e993b681152ea2ab370784dc64d7298fbe2a5697ad38100;;
+    android-aarch64|android-arm64) arch=arm64; hash=fc130232a8846c96fa62d1ef78169b8fa2a593a574e9460e2dd21d75dabfb83a;;
     *) fail "Unsupported CPU for $os";;
   esac
   if ! echo "$hash  aria2-web" | sha256sum -c - >/dev/null 2>&1; then

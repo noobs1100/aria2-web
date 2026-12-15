@@ -14,7 +14,7 @@
     }
     $existing = $docker -and (docker ps -a --filter 'name=^/aria2-web$' --format '{{.Names}}') -eq 'aria2-web'
     $defaultDir = Join-Path (Get-Location).Path 'downloads'
-    $image = 'ghcr.io/noobs1100/aria2-web:v1.0.2'
+    $image = 'ghcr.io/noobs1100/aria2-web:v1.0.3'
     if ($existing) {
         $info = (docker inspect aria2-web | ConvertFrom-Json)[0]
         $image = $info.Image
@@ -85,16 +85,18 @@
         }
         $zip = Join-Path $root 'aria2.zip'
         $exe = Join-Path $root 'aria2-web.exe'
-        Get-VerifiedFile 'https://github.com/noobs1100/aria2-web/releases/download/v1.0.2/aria2-web-windows-amd64.exe' "$exe.new" 'ee1e2b09943f8f2a75c9c072edf392a2e79a1ee872039586d52c24b2814ae352'
+        Get-VerifiedFile 'https://github.com/noobs1100/aria2-web/releases/download/v1.0.3/aria2-web-windows-amd64.exe' "$exe.new" '35ac4c483c8639ea3329856903674e1b3c9a6d6f51d92bd1b33d5208854a3917'
         Get-VerifiedFile 'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip' $zip '67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288'
-        Expand-Archive -Path $zip -DestinationPath "$root/runtime" -Force
-        $aria = Get-ChildItem "$root/runtime" -Filter aria2c.exe -Recurse | Select-Object -First 1
-        if (!$aria) { throw 'aria2c.exe missing from archive' }
         $task = 'aria2-web'
         if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
             Stop-ScheduledTask -TaskName $task
             Start-Sleep 3
+            Get-Process -Name aria2-web,aria2c -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -like "$root\runtime\*" } | Stop-Process -Force
+            Start-Sleep 1
         }
+        Expand-Archive -Path $zip -DestinationPath "$root/runtime" -Force
+        $aria = Get-ChildItem "$root/runtime" -Filter aria2c.exe -Recurse | Select-Object -First 1
+        if (!$aria) { throw 'aria2c.exe missing from archive' }
         Move-Item "$exe.new" $exe -Force
         @{dir=$dir; listen="${bind}:$port"; bin=$aria.DirectoryName} | ConvertTo-Json | Set-Content "$root/config.json" -Encoding UTF8
         @'
