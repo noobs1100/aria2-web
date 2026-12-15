@@ -1,56 +1,75 @@
-<img src="assets/icon.svg" width="48" height="48" alt="">
+<img src="assets/icon.svg" width="52" alt="">
 
 # aria2-web
 
-A small web queue for direct HTTP and HTTPS downloads. Paste a link, pause or resume individual downloads or the whole queue, move queued items to the top, retry failures, and clear finished entries. Removing a download leaves files on disk.
+A lightweight web interface and API for direct HTTP and HTTPS downloads. The Go binary embeds the UI and starts its own aria2 process. No Node.js, database or separate RPC setup is required.
+
+[Container image](https://github.com/noobs1100/aria2-web/pkgs/container/aria2-web) · [Download binaries](https://github.com/noobs1100/aria2-web/releases/latest) · [API](#api)
+
+- Pause and resume individual jobs or the whole queue.
+- Filter by status, move queued jobs to the top, retry failures and clear history.
+- Track progress, speed and estimated time remaining.
+- Create and revoke API keys in the browser.
+
+Magnet links and URLs ending in `.torrent` are rejected. Automatic torrent and Metalink handling is disabled. A server that returns torrent metadata behind another URL can only deliver it as a regular file.
 
 ## Docker
 
-```sh
-docker build -t aria2-web .
-docker run -d --name aria2-web -p 127.0.0.1:8080:8080 -v aria2-data:/downloads aria2-web
-```
-
-Open [localhost:8080](http://localhost:8080). The image includes aria2. To use a host folder, replace `aria2-data` with its absolute path and ensure UID 1000 can write there.
-
-## Linux binary
-
-Install `aria2c` (Debian or Ubuntu package `aria2`). The binary embeds the entire UI and starts a private aria2 process. No separate daemon or Node installation is needed.
+The public GitHub Container Registry image includes aria2 and supports Linux AMD64 and ARM64. No registry login is required.
 
 ```sh
-./aria2-web -dir ./downloads -listen 127.0.0.1:8080
+docker pull ghcr.io/noobs1100/aria2-web:latest
+docker run -d --name aria2-web \
+  --restart unless-stopped \
+  -p 127.0.0.1:8081:8080 \
+  -v aria2-data:/downloads \
+  ghcr.io/noobs1100/aria2-web:latest
+docker logs aria2-web
 ```
 
-Build from source with Go 1.24.4 or newer.
+Open [Downloads](http://127.0.0.1:8081) or [API & keys](http://127.0.0.1:8081/docs). Sign in as **admin** with the temporary password from the logs. It changes on each restart unless you set `ARIA2_WEB_PASSWORD`.
+
+### LAN access with a host directory and fixed password
+
+Use this example instead of the command above for a new installation on a trusted network. In Bash, enter a password when prompted. The directory must be writable by UID 1000, GID 1000.
+
+```bash
+read -rsp 'Admin password: ' ARIA2_WEB_PASSWORD
+echo
+export ARIA2_WEB_PASSWORD
+docker run -d --name aria2-web \
+  --restart unless-stopped \
+  -p 8081:8080 \
+  -e ARIA2_WEB_PASSWORD \
+  -v /hdd/hdd3/media:/downloads \
+  ghcr.io/noobs1100/aria2-web:latest
+unset ARIA2_WEB_PASSWORD
+```
+
+Visit `http://<host-ip>:8081`. This publishes port 8081 on all interfaces. HTTP sends credentials without encryption. Use HTTPS through a reverse proxy for remote access and restrict who can reach the service. Anyone with queue access can fetch URLs reachable from the server.
+
+## Linux
+
+Install `aria2c` (package `aria2` on Debian and Ubuntu). Download the executable for your CPU and verify it against [SHA256SUMS](https://github.com/noobs1100/aria2-web/releases/latest/download/SHA256SUMS).
+
+| Platform | Binary |
+| --- | --- |
+| Linux x86-64 | [aria2-web-linux-amd64](https://github.com/noobs1100/aria2-web/releases/latest/download/aria2-web-linux-amd64) |
+| Linux ARM64 | [aria2-web-linux-arm64](https://github.com/noobs1100/aria2-web/releases/latest/download/aria2-web-linux-arm64) |
+| Android ARM64 | [aria2-web-android-arm64](https://github.com/noobs1100/aria2-web/releases/latest/download/aria2-web-android-arm64) |
+
+For example, on Linux x86-64 run
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o aria2-web .
+chmod +x aria2-web-linux-amd64
+./aria2-web-linux-amd64 -listen 127.0.0.1:8080 -dir ./downloads
 ```
 
-Keep the download directory and its hidden session and control files to restore unfinished jobs. Resume depends on server support for HTTP range requests. Finished history lasts until restart.
+The binary defaults to [localhost:8080](http://127.0.0.1:8080) and `./downloads`. The same admin login and password environment variable work on all platforms.
 
-Use only on a trusted machine. The UI and API can fetch URLs reachable from the server. Keep it on localhost or behind an HTTPS proxy. Download links may contain secrets and are stored in the session file.
+## Termux on ARM64 Android
 
-Magnet links and .torrent URL paths are rejected. Automatic torrent and Metalink handling is disabled. If a server returns torrent metadata behind another URL, it stays an ordinary file.
-
-## Login and API
-
-Sign in as `admin`. By default a temporary password is printed at startup (use `docker logs aria2-web` for Docker). For a stable password set the `ARIA2_WEB_PASSWORD` environment variable before starting the binary, or pass it through with `docker run -e ARIA2_WEB_PASSWORD ...`.
-
-Open [API & keys](http://localhost:8080/docs) to create or revoke keys and see all actions and curl examples. Copy each key when created. Only hashes and names persist in the download volume. Keys grant full queue access, including download URLs.
-
-```sh
-curl -H "Authorization: Bearer $ARIA_KEY" -H 'Content-Type: application/json' \
-  -d '{"action":"list"}' http://localhost:8080/api
-```
-
-## Prebuilt downloads
-
-[GitHub Releases](https://github.com/noobs1100/aria2-web/releases/latest) provides Linux AMD64, Linux ARM64 and Android ARM64 executables and SHA-256 checksums. The container image is `ghcr.io/noobs1100/aria2-web:latest`.
-
-### Termux on ARM64 Android
-
-Run in the Termux home directory. Android shared storage usually blocks executable files.
+Run from the Termux home directory. Android shared storage usually blocks executable files.
 
 ```sh
 cd "$HOME"
@@ -60,8 +79,46 @@ chmod +x aria2-web
 ./aria2-web
 ```
 
-Open http://127.0.0.1:8080 on the phone. For shared downloads, run `termux-setup-storage` once and start with `./aria2-web -dir "$HOME/storage/downloads"`.
+Open [localhost:8080](http://127.0.0.1:8080) on the phone. To save files in shared Downloads, run `termux-setup-storage` once, grant permission and start with `./aria2-web -dir "$HOME/storage/downloads"`.
 
 ### HomeDroid
 
-For Android app sandboxes with a relocated Termux runtime, set `ARIA2_ANDROID_PREFIX` to the absolute directory containing `bin/aria2c`, its shared libraries in `lib`, OpenSSL providers in `lib/ossl-modules` and `etc/tls/cert.pem`. Launch with `/system/bin/linker64 "$PWD/aria2-web-android-arm64"`. Regular Termux users can use the simpler instructions above.
+HomeDroid needs a separate ARM64 Android aria2 runtime. The tested layout uses the Termux aria2 executable under `term/bin/aria2c`, its shared libraries under `term/lib`, OpenSSL providers under `term/lib/ossl-modules` and the CA bundle at `term/etc/tls/cert.pem`. With the downloaded Android binary saved as `aria2-web` beside the `term` directory, run
+
+```sh
+export ARIA2_ANDROID_PREFIX="$PWD/term"
+/system/bin/linker64 "$PWD/aria2-web" -listen 127.0.0.1:8080
+```
+
+## API
+
+Open **API & keys** at `/docs`, give the key a name and select **Create key**. Copy it immediately. Only the name and hash are stored. Keys can read download URLs and control every job. Only the admin login can create or revoke keys.
+
+Set `ARIA_KEY` to your key. These examples use the Docker port. For the binary, change 8081 to 8080.
+
+```sh
+curl -fsS -H "Authorization: Bearer $ARIA_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"add","url":"https://example.org/file.zip"}' \
+  http://127.0.0.1:8081/api
+
+curl -fsS -H "Authorization: Bearer $ARIA_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"list"}' http://127.0.0.1:8081/api
+```
+
+The list response contains three arrays in order — active, waiting (including paused), and stopped. Use a job's `gid` as the `id` for actions such as `{"action":"pause","id":"YOUR_GID"}`. See `/docs` for all actions and responses.
+
+## Storage and restarts
+
+Keep the download directory mounted across container updates. It holds unfinished jobs, hidden session files, aria2 control files and API key hashes. Protect it because saved URLs may contain credentials. Resume depends on HTTP range support. Completed history resets on restart. Removing a job leaves files on disk.
+
+## Build from source
+
+Use Go 1.24.4 or newer for a Linux build, or build the Docker image locally.
+
+```sh
+go test ./...
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o aria2-web .
+docker build -t aria2-web .
+```
