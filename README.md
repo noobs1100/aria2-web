@@ -159,6 +159,8 @@ The server creates missing subfolders under the setup directory. Absolute paths,
 
 Use **Copy link** to copy a download’s source URL. Treat signed links as private. **Move** lets you choose a saved location, a new subfolder or the root for an unfinished job. Active downloads pause during the move and resume automatically. Paused downloads stay paused. The destination must be on the same filesystem and must not already contain the file or its resume data. Resume requires server support for HTTP range requests.
 
+For a failed download, **Clear** removes the history entry and keeps the files. **Delete files** permanently removes the partial file and its matching `.aria2` resume data after confirmation. The web UI refuses deletion if it cannot verify the partial file or another unfinished job may be using it. The API cannot delete files.
+
 ## API
 
 Open **API & keys** at `/docs`, give the key a name and select **Create key**. Copy it immediately. Only the name and hash are stored. Keys can read download URLs and control every job. Only the admin login can create or revoke keys.

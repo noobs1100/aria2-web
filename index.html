@@ -39,6 +39,8 @@ dialog::backdrop{background:#14233b66}dialog form{display:grid}dialog h3{margin:
 #choices button,#cancelMove{background:#edf3ff;color:#245bd6;font-weight:500;padding:8px}
 #notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#19283e;color:white;padding:10px 16px;border-radius:8px;z-index:2}
 #moveError{color:#b32830}
+.buttons button[data-action="deleteFailed"]{color:#b32830;border-color:#efc3c7}
+.buttons button[data-action="deleteFailed"]:hover{background:#fff0f1}
 </style>
 <main>
 <header><img src="/icon.svg" alt=""><b>aria2-web</b><a href="/docs" style="font:14px system-ui;color:#245bd6;margin-left:12px">API & keys</a><small id="connection">Connecting…</small></header>
@@ -108,7 +110,7 @@ function draw(){
  if(state=='paused')button('unpause','Resume')
  if(state=='active'||state=='waiting')button('pause','Pause')
  if(state=='waiting')button('top','Move to top')
- if(state=='error')button('retry','Retry')
+ if(state=='error'){button('retry','Retry');if(file.path)button('deleteFailed','Delete files')}
  if(['complete','error'].includes(state))button('removeDownloadResult','Clear')
  else button('remove','Remove')
  }
@@ -171,9 +173,13 @@ async function run(action,id){
   return
  }
  if(busy)return
+ if(action==='deleteFailed'){
+  const path=tasks.find(t=>t.gid===id)?.files[0]?.path
+  if(!path||!confirm('Permanently delete these files and clear this failed download?\n\n'+path+'\n'+path+'.aria2\n\nThis cannot be undone.'))return
+ }
  if(action=='remove'&&!confirm('Remove this download? Partial files will stay on disk.'))return
  busy=true;$('#error').textContent=''
- try{await api(action,id,$('#url').value,action=='add'?$('#folder').value.trim():undefined);if(action=='add'){$('#url').value='';$('#folder').value='';selectLocation()}await refresh()}
+ try{await api(action,id,$('#url').value,action=='add'?$('#folder').value.trim():undefined);if(action==='deleteFailed')notifyUser('Partial download deleted');if(action=='add'){$('#url').value='';$('#folder').value='';selectLocation()}await refresh()}
  catch(e){$('#error').textContent=e.message}finally{busy=false}
 }
 $('form').onsubmit=e=>{e.preventDefault();run('add')}

@@ -82,17 +82,29 @@ func action(name, id, raw, folder string) (any, error) {
 			return nil, e
 		}
 		stopped, e := rpc("tellStopped", -1, 1000, keys)
+		if e == nil && len(archived) > 0 {
+			var results []json.RawMessage
+			if e = json.Unmarshal(stopped, &results); e != nil {
+				return nil, e
+			}
+			for _, raw := range archived {
+				results = append(results, raw)
+			}
+			stopped, e = json.Marshal(results)
+		}
 		return []json.RawMessage{active, waiting, stopped}, e
 	case "add":
 		return add(raw, folder)
 	case "pauseAll", "unpauseAll":
 		return rpc(name)
-	case "pause", "unpause", "remove", "removeDownloadResult":
+	case "removeDownloadResult":
+		return clearResult(id)
+	case "pause", "unpause", "remove":
 		return rpc(name, id)
 	case "top":
 		return rpc("changePosition", id, 0, "POS_SET")
 	case "retry":
-		data, e := rpc("tellStatus", id, []string{"files", "status", "dir"})
+		data, e := resultStatus(id)
 		if e != nil {
 			return nil, e
 		}
@@ -109,7 +121,7 @@ func action(name, id, raw, folder string) (any, error) {
 		}
 		result, e := add(task.Files[0].Uris[0].URI, relative)
 		if e == nil {
-			_, e = rpc("removeDownloadResult", id)
+			_, e = clearResult(id)
 		}
 		return result, e
 	}
@@ -170,7 +182,15 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"root": downloadRoot, "folder": filepath.ToSlash(rel), "locations": saved})
 		return
 	}
-	result, e := action(req.Action, req.ID, req.URL, req.Folder)
+	var result any
+	var e error
+	if r.URL.Path == "/ui" && req.Action == "deleteFailed" {
+		queueMu.Lock()
+		result, e = deleteFailed(req.ID)
+		queueMu.Unlock()
+	} else {
+		result, e = action(req.Action, req.ID, req.URL, req.Folder)
+	}
 	if e != nil {
 		http.Error(w, e.Error(), 400)
 		return
@@ -207,6 +227,9 @@ func main() {
 		file.Close()
 	}
 	downloadRoot = root
+	if e = loadFailures(); e != nil {
+		log.Fatal(e)
+	}
 	initAccess(root)
 	web, e := net.Listen("tcp", *addr)
 	if e != nil {
