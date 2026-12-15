@@ -33,6 +33,12 @@ footer{justify-content:space-between;padding:16px 2px}#error:empty{display:none}
 #locations button+button{border-left:0;border-radius:0 7px 7px 0;color:#596b82}
 #locations button:hover,#locations button[aria-pressed=true]{background:#d5e4ff}
 @media(max-width:560px){.destination input{flex-basis:70%}.destination button{flex:1}}
+dialog{border:1px solid #d8dfe9;border-radius:12px;width:min(410px,92vw);color:inherit;padding:20px}
+dialog::backdrop{background:#14233b66}dialog form{display:grid}dialog h3{margin:0}dialog p{overflow-wrap:anywhere;margin:4px 0}
+#choices,.buttons{flex-wrap:wrap}#choices{display:flex;gap:6px}
+#choices button,#cancelMove{background:#edf3ff;color:#245bd6;font-weight:500;padding:8px}
+#notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#19283e;color:white;padding:10px 16px;border-radius:8px;z-index:2}
+#moveError{color:#b32830}
 </style>
 <main>
 <header><img src="/icon.svg" alt=""><b>aria2-web</b><a href="/docs" style="font:14px system-ui;color:#245bd6;margin-left:12px">API & keys</a><small id="connection">Connecting…</small></header>
@@ -46,6 +52,19 @@ footer{justify-content:space-between;padding:16px 2px}#error:empty{display:none}
 <div id="empty" hidden><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#8096b6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><h3>No downloads yet</h3>Paste a direct file link above to get started.</div>
 </section>
 <footer><span id="count"></span><span id="speed"></span></footer>
+<div id="notice" hidden role="status"></div>
+<dialog id="moveDialog">
+<form id="moveForm">
+<h3>Move download</h3>
+<p class="muted" id="currentPath"></p>
+<label for="movePath">New folder</label>
+<input id="movePath" required placeholder="Subfolder or . for root" autocomplete="off">
+<div id="choices"></div>
+<small>Active downloads pause briefly and resume after moving.</small>
+<p id="moveError" role="alert"></p>
+<div class="buttons"><button type="button" id="cancelMove">Cancel</button><button id="submitMove">Move here</button></div>
+</form>
+</dialog>
 </main>
 <script>
 const $=s=>document.querySelector(s), labels={all:'All downloads',active:'Downloading',waiting:'Queued',paused:'Paused',complete:'Completed',error:'Failed'}
@@ -84,6 +103,8 @@ function draw(){
  const b=document.createElement('button');b.textContent=label;b.dataset.action=action;b.dataset.id=t.gid;actions.append(b)
  if(focus.id===t.gid&&focus.action===action)b.focus({preventScroll:true})
  }
+ if(file.uris.length)button('copy','Copy link')
+ if(['active','waiting','paused'].includes(state))button('move','Move')
  if(state=='paused')button('unpause','Resume')
  if(state=='active'||state=='waiting')button('pause','Pause')
  if(state=='waiting')button('top','Move to top')
@@ -100,7 +121,55 @@ async function refresh(){
  try{tasks=(await api('list')).flat().filter(t=>t.status!='removed');draw();$('#connection').textContent='● Connected'}
  catch(e){$('#connection').textContent='Disconnected'}
 }
+let noticeTimer,moveID
+function notifyUser(text){
+ clearTimeout(noticeTimer)
+ $('#notice').textContent=text;$('#notice').hidden=false
+ noticeTimer=setTimeout(()=>$('#notice').hidden=true,2500)
+}
+async function copyLink(url){
+ try{await navigator.clipboard.writeText(url)}
+ catch{
+  const field=document.createElement('textarea')
+  field.value=url;field.readOnly=true;field.style.position='fixed';field.style.opacity='0'
+  document.body.append(field);field.select();field.setSelectionRange(0,url.length)
+  let copied=false
+  try{copied=document.execCommand('copy')}catch{}
+  field.remove()
+  if(!copied){prompt('Copy download link',url);return}
+ }
+ notifyUser('Link copied')
+}
+function openMove(task){
+ moveID=task.gid
+ $('#currentPath').textContent='From '+task.dir
+ $('#moveError').textContent=''
+ const input=$('#movePath');input.value=''
+ const choices=$('#choices');choices.replaceChildren()
+ for(const path of new Set(['.',...Array.from($('#locations').querySelectorAll('[data-folder]'),b=>b.dataset.folder)])){
+  const b=document.createElement('button');b.type='button';b.textContent=path==='.'?'Root':path
+  b.onclick=()=>{input.value=path;input.focus()};choices.append(b)
+ }
+ $('#moveDialog').showModal()
+}
+$('#cancelMove').onclick=()=>$('#moveDialog').close()
+$('#moveForm').onsubmit=async e=>{
+ e.preventDefault()
+ const folder=$('#movePath').value.trim()
+ if(!folder||busy)return
+ busy=true;$('#submitMove').disabled=true;$('#moveError').textContent=''
+ try{
+  await api('move',moveID,null,folder)
+  $('#moveDialog').close();notifyUser('Location updated')
+ }catch(err){$('#moveError').textContent=err.message}
+ finally{busy=false;$('#submitMove').disabled=false;await refresh()}
+}
 async function run(action,id){
+ if(action==='copy'||action==='move'){
+  const task=tasks.find(t=>t.gid===id)
+  if(task)return action==='copy'?copyLink(task.files[0].uris[0].uri):openMove(task)
+  return
+ }
  if(busy)return
  if(action=='remove'&&!confirm('Remove this download? Partial files will stay on disk.'))return
  busy=true;$('#error').textContent=''

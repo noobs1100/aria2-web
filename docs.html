@@ -36,6 +36,7 @@ Send JSON with your key in the Authorization header. Set <code>ARIA_KEY</code> t
 <tr><td>pause, unpause</td><td>Pass id to pause or resume one job. Returns its gid.</td></tr>
 <tr><td>pauseAll, unpauseAll</td><td>Pause or resume the queue. Returns "OK".</td></tr>
 <tr><td>top</td><td>Move queued id to the front. Returns the new position.</td></tr>
+<tr><td>move</td><td>Pass id and folder to relocate an unfinished download on the same filesystem. Use . for the root. Active jobs resume automatically. Returns the gid.</td></tr>
 <tr><td>retry</td><td>Retry failed id. Returns a new gid.</td></tr>
 <tr><td>remove</td><td>Stop and remove id. Files stay on disk. Returns its gid.</td></tr>
 <tr><td>removeDownloadResult</td><td>Clear a stopped id from history. Returns "OK".</td></tr>

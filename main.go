@@ -65,6 +65,11 @@ func add(raw, folder string) (json.RawMessage, error) {
 }
 
 func action(name, id, raw, folder string) (any, error) {
+	queueMu.Lock()
+	defer queueMu.Unlock()
+	if name == "move" {
+		return moveJob(id, folder)
+	}
 	switch name {
 	case "list":
 		keys := []string{"gid", "dir", "status", "totalLength", "completedLength", "downloadSpeed", "files", "errorMessage"}
