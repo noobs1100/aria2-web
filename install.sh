@@ -1,0 +1,188 @@
+#!/bin/sh
+set -eu
+umask 077
+version=v1.0.1
+base=https://github.com/noobs1100/aria2-web/releases/download/$version
+mode=${AW_MODE:-auto}
+port=${AW_PORT:-8181}
+bind=${AW_BIND:-127.0.0.1}
+state=$HOME/.local/share/aria2-web
+fail(){ echo "$*" >&2; exit 1; }
+case "$port" in ''|*[!0-9]*) fail "Invalid port";; esac
+[ "$port" -ge 1 ] && [ "$port" -le 65535 ] || fail "Invalid port"
+case "$bind" in ''|*[!0-9.]*) fail "Use an IPv4 address for AW_BIND";; esac
+if [ "$mode" = auto ]; then
+  if [ -d "$HOME/../alpine" ] && command -v proot >/dev/null; then mode=homedroid
+  elif [ -n "${TERMUX_VERSION:-}" ] || [ -x "${PREFIX:-}/bin/pkg" ] && [ -e /system/bin/linker64 ]; then mode=termux
+  elif docker info >/dev/null 2>&1; then mode=docker
+  else mode=systemd
+  fi
+fi
+echo "Selected $mode"
+if [ "$mode" = docker ] && docker container inspect aria2-web >/dev/null 2>&1; then
+  docker update --restart unless-stopped aria2-web >/dev/null
+  docker start aria2-web >/dev/null
+  echo "Kept existing container, credentials and storage."
+  docker port aria2-web
+  exit 0
+fi
+mkdir -p "$state"
+cd "$state"
+if [ -n "${ARIA2_WEB_PASSWORD:-}" ]; then
+  printf '%s\n' "$ARIA2_WEB_PASSWORD" > password
+elif [ ! -s password ]; then
+  head -c 24 /dev/urandom | base64 > password
+fi
+chmod 600 password
+export ARIA2_WEB_PASSWORD="$(cat password)"
+[ -n "$ARIA2_WEB_PASSWORD" ] || fail "Empty password"
+if [ "$mode" = docker ]; then
+  mount=${AW_DIR:-aria2-data}
+  docker run -d --name aria2-web --restart unless-stopped -e ARIA2_WEB_PASSWORD \
+    -p "$bind:$port:8080" -v "$mount:/downloads" "ghcr.io/noobs1100/aria2-web:$version"
+else
+  os=linux
+  case "$mode" in
+    homedroid)
+      if [ ! -x "$HOME/../alpine/usr/bin/aria2c" ]; then
+        export PROOT_LOADER="$(dirname "$(readlink -f "$(command -v proot)")")/libproot-loader.so"
+        export PROOT_TMP_DIR="$HOME/../../cache"
+        proot -0 -r "$HOME/../alpine" -b /dev -b /proc -b /sys -w /root /usr/bin/env PATH=/bin:/usr/bin:/sbin:/usr/sbin /sbin/apk add aria2 ca-certificates
+      fi
+      if [ -s listen ] && [ -f service ] && [ ! -f stopped ]; then
+        sh service stop
+        i=0
+        while ! flock -n 0 <lock 2>/dev/null; do
+          sleep 1
+          i=$((i+1))
+          [ "$i" -lt 20 ] || fail "Could not stop previous supervisor"
+        done
+      fi
+      ;;
+    termux)
+      os=android
+      pkg install -y aria2 termux-services </dev/null
+      ;;
+    systemd)
+      systemctl --user show-environment >/dev/null || fail "A systemd user session is required."
+      if ! command -v aria2c >/dev/null; then
+        if command -v apt-get >/dev/null; then sudo apt-get install -y aria2
+        elif command -v dnf >/dev/null; then sudo dnf install -y aria2
+        elif command -v pacman >/dev/null; then sudo pacman -S --needed --noconfirm aria2
+        else fail "Install aria2c and rerun."
+        fi
+      fi
+      ;;
+    *) fail "AW_MODE must be docker, systemd, termux or homedroid";;
+  esac
+  case "$os-$(uname -m)" in
+    linux-x86_64) arch=amd64; hash=bb56f74630c8e70bddc824cd25981f6d719816a82236b376cd1de676f5185e0d;;
+    linux-aarch64|linux-arm64) arch=arm64; hash=3b6cc51e213fe270d21f9c33292234b9e02323f4f522739edca4641155aa0f28;;
+    android-aarch64|android-arm64) arch=arm64; hash=93dacccb50cd171b2c46fe3b0de4058615d2395c51d296f895044addb6401a09;;
+    *) fail "Unsupported CPU for $os";;
+  esac
+  if ! echo "$hash  aria2-web" | sha256sum -c - >/dev/null 2>&1; then
+    curl -fLsS --retry 3 --connect-timeout 15 "$base/aria2-web-$os-$arch" -o binary.tmp
+    echo "$hash  binary.tmp" | sha256sum -c -
+    chmod 700 binary.tmp
+    mv binary.tmp aria2-web
+  fi
+  if [ -s listen ]; then
+    old=$(cat listen)
+    bind=${AW_BIND:-${old%:*}}
+    port=${AW_PORT:-${old##*:}}
+  fi
+  if [ -s directory ] && [ -z "${AW_DIR:-}" ]; then AW_DIR=$(cat directory); fi
+  dir=${AW_DIR:-$HOME/aria2-web/downloads}
+  case "$dir" in /*) ;; *) fail "AW_DIR needs an absolute path";; esac
+  mkdir -p "$dir"
+  printf '%s\n' "$bind:$port" > listen
+  printf '%s\n' "$dir" > directory
+  cat > run <<'RUN'
+cd "$HOME/.local/share/aria2-web" || exit 1
+export ARIA2_WEB_PASSWORD="$(cat password)"
+exec ./aria2-web -listen "$(cat listen)" -dir "$(cat directory)"
+RUN
+  case "$mode" in
+    systemd)
+      mkdir -p "$HOME/.config/systemd/user"
+      cat > "$HOME/.config/systemd/user/aria2-web.service" <<'UNIT'
+[Unit]
+Description=aria2-web download manager
+[Service]
+ExecStart=/bin/sh %h/.local/share/aria2-web/run
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target
+UNIT
+      systemctl --user daemon-reload
+      systemctl --user enable aria2-web.service
+      systemctl --user restart aria2-web.service
+      loginctl enable-linger "$(id -un)" || echo "Start on login only. Linger permission unavailable."
+      ;;
+    termux)
+      svc=$PREFIX/var/service/aria2-web
+      mkdir -p "$svc" "$HOME/.termux/boot"
+      printf '#!%s/bin/sh\nexec sh "$HOME/.local/share/aria2-web/run" >>"$HOME/.local/share/aria2-web/log" 2>&1\n' "$PREFIX" > "$svc/run"
+      chmod 700 "$svc/run"
+      printf '#!%s/bin/sh\n. "$PREFIX/etc/profile.d/start-services.sh"\n' "$PREFIX" > "$HOME/.termux/boot/aria2-web"
+      chmod 700 "$HOME/.termux/boot/aria2-web"
+      export SVDIR="$PREFIX/var/service"
+      sh "$PREFIX/etc/profile.d/start-services.sh"
+      sleep 2
+      sv up "$svc"
+      sv restart "$svc"
+      ;;
+    homedroid)
+      cat > service <<'SERVICE'
+cd "$HOME/.local/share/aria2-web" || exit 1
+case "$1" in
+  start) nohup sh ./service supervise </dev/null >>log 2>&1 & ;;
+  stop) touch stopped ;;
+  supervise)
+    touch lock
+    exec <lock
+    flock -n 0 || exit 0
+    rm -f stopped
+    export PROOT_LOADER="$(dirname "$(readlink -f "$(command -v proot)")")/libproot-loader.so"
+    export PROOT_TMP_DIR="$HOME/../../cache"
+    while [ ! -f stopped ]; do
+      export ARIA2_WEB_PASSWORD="$(cat password)"
+      proot -0 --kill-on-exit -r "$HOME/../alpine" -b /dev -b /proc -b /sys \
+        -b "$PWD:/mnt/homedroid" -b "$(cat directory):/mnt/aw-downloads" \
+        -w /mnt/homedroid /usr/bin/env PATH=/bin:/usr/bin /bin/sh -c 'echo $$ > app.pid; exec ./aria2-web -listen "$1" -dir /mnt/aw-downloads' sh "$(cat listen)" </dev/null &
+      child=$!
+      while kill -0 "$child" 2>/dev/null; do
+        if [ -f stopped ]; then
+          kill -TERM "$(cat app.pid)" 2>/dev/null
+          sleep 3
+          kill -TERM "$child" 2>/dev/null
+          break
+        fi
+        sleep 3
+      done
+      wait "$child"
+      [ -f stopped ] || sleep 4
+    done
+    ;;
+esac
+SERVICE
+      hook='[ -f "$HOME/.local/share/aria2-web/stopped" ] || sh "$HOME/.local/share/aria2-web/service" start'
+      grep -Fqx "$hook" "$HOME/.mkshrc" 2>/dev/null || printf '\n%s\n' "$hook" >> "$HOME/.mkshrc"
+      sh service start
+      ;;
+  esac
+fi
+host=$bind
+[ "$host" != 0.0.0.0 ] || host=127.0.0.1
+i=0
+while [ "$i" -lt 15 ]; do
+  if printf 'user = "admin:%s"\n' "$(printf '%s' "$ARIA2_WEB_PASSWORD" | sed 's/[\\"]/\\&/g')" | curl -q -K - --noproxy '*' -fsS --max-time 3 -H 'X-Aria-Web: 1' -d '{"action":"list"}' "http://$host:$port/ui" >/dev/null 2>&1; then
+    echo "Ready on $bind:$port. Login admin. Read password with cat $state/password"
+    exit 0
+  fi
+  sleep 1
+  i=$((i+1))
+done
+fail "Startup check failed. Check $mode logs and port $port."

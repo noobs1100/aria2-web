@@ -13,6 +13,34 @@ A lightweight web interface and API for direct HTTP and HTTPS downloads. The Go 
 
 Magnet links and URLs ending in `.torrent` are rejected. Automatic torrent and Metalink handling is disabled. A server that returns torrent metadata behind another URL can only deliver it as a regular file.
 
+## One-command setup
+
+Run this in a Linux shell, Termux or the HomeDroid SSH shell. It requires curl. [Review the installer](install.sh) before running it.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.sh | sh
+```
+
+Open [localhost:8181](http://127.0.0.1:8181) and sign in as **admin**. For a new install, read the generated password with `cat ~/.local/share/aria2-web/password`. To choose your own, export `ARIA2_WEB_PASSWORD` before installing.
+
+| Environment | What runs | Restart behavior |
+| --- | --- | --- |
+| Linux with a working Docker daemon | GHCR container | Docker restarts it unless manually stopped |
+| Linux without Docker | systemd user service | Restarts on failure and starts at boot if linger is allowed, otherwise at login |
+| ARM64 Termux | termux-services (runit) | Starts with Termux services. Install and open Termux:Boot once for reboot startup |
+| ARM64 HomeDroid | Supervised Linux binary inside the existing Alpine environment | Restarts after a crash. After reboot or Android killing the supervisor, open a HomeDroid SSH shell to start it again |
+
+To allow LAN access on a trusted network, use the following command. The service listens on all IPv4 interfaces. Use HTTPS for remote access.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.sh | AW_BIND=0.0.0.0 AW_PORT=8181 sh
+```
+
+- Set `AW_MODE` to `docker`, `systemd`, `termux` or `homedroid` to force a mode. The systemd mode needs a working user session and may use sudo to install aria2.
+- Set `AW_DIR` to an absolute writable download directory. Defaults are the Docker volume `aria2-data` or `~/aria2-web/downloads` for services. The container uses UID 1000.
+- An existing Docker container named `aria2-web` keeps its image, ports, credentials and storage. The installer starts it and sets its restart policy. The manual commands below are alternatives to the installer.
+- Manage the service with `docker restart aria2-web`, `systemctl --user restart aria2-web`, or `sv restart aria2-web` on Termux. For HomeDroid use `sh ~/.local/share/aria2-web/service stop` or `sh ~/.local/share/aria2-web/service start`. The HomeDroid installer adds a startup line to `~/.mkshrc`. Its log is at `~/.local/share/aria2-web/log`.
+
 ## Docker
 
 The public GitHub Container Registry image includes aria2 and supports Linux AMD64 and ARM64. No registry login is required.
