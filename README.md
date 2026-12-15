@@ -15,6 +15,32 @@ Magnet links and URLs ending in `.torrent` are rejected. Automatic torrent and M
 
 ## One-command setup
 
+### Windows PowerShell
+
+Run this in PowerShell on Windows x64. [Review the installer](install.ps1) before running it.
+
+```powershell
+irm https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.ps1 | iex
+```
+
+The installer uses Docker Desktop when its Linux engine is running. Otherwise it downloads and verifies the Windows binaries, starts a scheduled task named `aria2-web` and runs it at each sign-in. Native downloads go to `%USERPROFILE%\Downloads\aria2-web`. The scheduled task runs as your user and requires a signed-in session.
+
+Open [localhost:8181](http://127.0.0.1:8181) as **admin**. Read the generated password in PowerShell with
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\aria2-web\password"
+```
+
+To force native Windows mode and allow LAN access on a trusted network, use
+
+```powershell
+$env:AW_MODE='windows'; $env:AW_BIND='0.0.0.0'; irm https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.ps1 | iex
+```
+
+Windows Firewall may require an inbound rule for LAN access. Set `$env:ARIA2_WEB_PASSWORD`, `$env:AW_DIR` or `$env:AW_PORT` before installation to customize the password, folder or port. Existing Docker containers retain their settings.
+
+### Linux and Android
+
 Run this in a Linux shell, Termux or the HomeDroid SSH shell. It requires curl. [Review the installer](install.sh) before running it.
 
 ```sh
@@ -82,6 +108,7 @@ Install `aria2c` (package `aria2` on Debian and Ubuntu). Download the executable
 
 | Platform | Binary |
 | --- | --- |
+| Windows x64 | [aria2-web-windows-amd64.exe](https://github.com/noobs1100/aria2-web/releases/latest/download/aria2-web-windows-amd64.exe) |
 | Linux x86-64 | [aria2-web-linux-amd64](https://github.com/noobs1100/aria2-web/releases/latest/download/aria2-web-linux-amd64) |
 | Linux ARM64 | [aria2-web-linux-arm64](https://github.com/noobs1100/aria2-web/releases/latest/download/aria2-web-linux-arm64) |
 | Android ARM64 | [aria2-web-android-arm64](https://github.com/noobs1100/aria2-web/releases/latest/download/aria2-web-android-arm64) |
