@@ -61,3 +61,7 @@ chmod +x aria2-web
 ```
 
 Open http://127.0.0.1:8080 on the phone. For shared downloads, run `termux-setup-storage` once and start with `./aria2-web -dir "$HOME/storage/downloads"`.
+
+### HomeDroid
+
+For Android app sandboxes with a relocated Termux runtime, set `ARIA2_ANDROID_PREFIX` to the absolute directory containing `bin/aria2c`, its shared libraries in `lib`, OpenSSL providers in `lib/ossl-modules` and `etc/tls/cert.pem`. Launch with `/system/bin/linker64 "$PWD/aria2-web-android-arm64"`. Regular Termux users can use the simpler instructions above.

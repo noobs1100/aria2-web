@@ -146,6 +146,9 @@ func serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[0] == "/system/bin/linker64" {
+		os.Args = os.Args[1:]
+	}
 	addr := flag.String("listen", "127.0.0.1:8080", "web address")
 	dir := flag.String("dir", "downloads", "download directory")
 	flag.Parse()
@@ -184,6 +187,12 @@ func main() {
 	secret := hex.EncodeToString(key)
 	token = "token:" + secret
 	cmd := exec.Command("aria2c", "--no-conf", "--enable-rpc", "--rpc-listen-all=false", fmt.Sprintf("--rpc-listen-port=%d", port), "--rpc-secret="+secret, "--dir="+root, "--input-file="+session, "--save-session="+session, "--save-session-interval=10", "--follow-torrent=false", "--follow-metalink=false", "--enable-dht=false", "--enable-dht6=false", "--enable-peer-exchange=false", "--summary-interval=0", "--console-log-level=warn", "--file-allocation=none")
+	// Android app sandboxes may require launching native executables via linker64.
+	if prefix := os.Getenv("ARIA2_ANDROID_PREFIX"); prefix != "" {
+		args := []string{filepath.Join(prefix, "bin/aria2c"), "--ca-certificate=" + filepath.Join(prefix, "etc/tls/cert.pem")}
+		cmd = exec.Command("/system/bin/linker64", append(args, cmd.Args[1:]...)...)
+		cmd.Env = append(os.Environ(), "LD_LIBRARY_PATH="+filepath.Join(prefix, "lib"), "OPENSSL_MODULES="+filepath.Join(prefix, "lib/ossl-modules"))
+	}
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	signals := make(chan os.Signal, 1)
