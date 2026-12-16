@@ -41,13 +41,45 @@ dialog::backdrop{background:#14233b66}dialog form{display:grid}dialog h3{margin:
 #moveError{color:#b32830}
 .buttons button[data-action="deleteFailed"]{color:#b32830;border-color:#efc3c7}
 .buttons button[data-action="deleteFailed"]:hover{background:#fff0f1}
+textarea{box-sizing:border-box;min-width:0;flex:1;resize:vertical;font:inherit;padding:11px;border:1px solid #d8dfe9;border-radius:7px}
+details{margin-top:12px}summary{cursor:pointer;color:#245bd6}
+.options{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0;align-items:end}
+.options label{display:grid;gap:4px;flex:1;min-width:135px;font-size:13px}
+.options input{width:100%;padding:9px}
+#bulk{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0}
+#bulk button{font-size:12px;padding:6px 9px}
+#bulk[hidden]{display:none}
+input[type=checkbox]{flex:none;vertical-align:middle;accent-color:#245bd6;margin-right:8px}
+td:first-child input{float:left}
+@media(prefers-color-scheme:dark){
+:root{color-scheme:dark}body{background:#101624;color:#e5ebf6}
+section,dialog,input,textarea,select,button{background:#1b2536;color:#e5ebf6;border-color:#39465d}
+th,button:hover{background:#263349;color:#e5ebf6}td,th{border-color:#334155}
+small,.muted,footer,#empty,td small.muted{color:#afbed3!important}
+h3{color:#e5ebf6}a,summary{color:#8eb6ff!important}
+.active,.complete{color:#61d6bc}.paused{color:#facc72}
+.error,#error,#moveError,td small,.buttons button[data-action="deleteFailed"]{color:#ffa7ad}
+#locations button,#choices button,#cancelMove{background:#233756;color:#b5d1ff;border-color:#3c5277}
+#locations button[aria-pressed=true],#locations button:hover{background:#315895}
+}
 </style>
 <main>
 <header><img src="/icon.svg" alt=""><b>aria2-web</b><a href="/docs" style="font:14px system-ui;color:#245bd6;margin-left:12px">API & keys</a><small id="connection">Connecting…</small></header>
-<form><input id="url" type="url" required placeholder="Paste an HTTP or HTTPS link" aria-label="Download URL"><button>＋ Add</button></form>
+<form><textarea id="url" rows="2" required placeholder="Paste HTTP or HTTPS links, one per line" aria-label="Download URLs"></textarea><button>＋ Add</button></form>
+<details><summary>Filename and speed</summary><div class="options">
+<label>Rename a single download<input id="filename" placeholder="Original filename"></label>
+<label>Limit per file (KiB/s, 0 unlimited)<input id="fileRate" type="number" min="0" value="0"></label></div></details>
 <div class="destination"><label for="folder">Save to</label><input id="folder" placeholder="Default folder" autocomplete="off"><button id="pinFolder" type="button">Save location</button><button id="saveFolder" type="button">Save as default</button></div>
 <small id="defaultFolder" role="status"></small><div id="locations" aria-label="Saved locations"></div>
+<details id="settings"><summary>Download limits and categories</summary>
+<div class="options"><label>Global KiB/s (0 unlimited)<input type="number" min="0" id="globalRate"></label>
+<label>Concurrent downloads<input id="concurrent" type="number" min="1" max="100"></label></div>
+<label for="rules">Route by extension · one rule per line</label>
+<div class="options"><textarea id="rules" rows="3" placeholder="mp4,mkv = Movies&#10;mp3,flac = Music"></textarea><button id="apply">Save settings</button></div>
+<small>Manual folders take priority. Otherwise, matching filenames use these folders.</small></details>
 <nav><select aria-label="Filter downloads" id="filter"></select><button data-action="unpauseAll">▷ Resume all</button><button data-action="pauseAll">Ⅱ Pause all</button></nav>
+<label><input type="checkbox" id="selectAll">Select visible</label>
+<div id="bulk" hidden><b id="selectedCount"></b><button data-bulk="pause">Pause</button><button data-bulk="unpause">Resume</button><button data-bulk="remove">Remove selected</button><button data-bulk="deleteFailed">Delete failed files</button></div>
 <p id="error" role="alert"></p>
 <section>
 <table><thead><tr><th>Name</th><th>Size</th><th>Progress</th><th>Status</th><th>Speed</th><th>ETA</th><th></th></tr></thead><tbody></tbody></table>
@@ -71,9 +103,10 @@ dialog::backdrop{background:#14233b66}dialog form{display:grid}dialog h3{margin:
 <script>
 const $=s=>document.querySelector(s), labels={all:'All downloads',active:'Downloading',waiting:'Queued',paused:'Paused',complete:'Completed',error:'Failed'}
 for(const [key,label] of Object.entries(labels)) $('#filter').add(new Option(label,key))
+const selected=new Set()
 let tasks=[],busy=false
-async function api(action,id,url,folder){
- const r=await fetch('/ui',{method:'POST',headers:{'X-Aria-Web':'1'},body:JSON.stringify({action,id,url,folder})})
+async function api(action,id,url,folder,extra={}){
+ const r=await fetch('/ui',{method:'POST',headers:{'X-Aria-Web':'1'},body:JSON.stringify({action,id,url,folder,...extra})})
  if(!r.ok)throw Error(await r.text())
  return r.json()
 }
@@ -90,9 +123,13 @@ function draw(){
  if(filter!='all'&&filter!=state)continue
  const row=body.insertRow(),cell=value=>{const c=row.insertCell();c.textContent=value;return c}
  const file=t.files[0],name=cell(file.path.replaceAll('\\','/').split('/').pop()||file.uris[0]?.uri||t.gid)
+ const check=document.createElement('input');check.type='checkbox';check.checked=selected.has(t.gid)
+ check.setAttribute('aria-label','Select '+name.textContent)
+ check.onchange=()=>{if(check.checked)selected.add(t.gid);else selected.delete(t.gid);selection()}
+ name.prepend(check)
  name.title=file.path||name.textContent
  if(t.dir){const path=document.createElement('small');path.className='muted';path.style.color='#617089';path.textContent=t.dir;name.append(path)}
- if(t.errorMessage){const msg=document.createElement('small');msg.textContent=t.errorMessage;name.append(msg)}
+ if(t.errorMessage){const msg=document.createElement('small');msg.textContent=(/range|resume/i.test(t.errorMessage)||t.errorCode==='8')?'Server refused resume. Start fresh keeps the partial file and uses a new name.':t.errorMessage;name.append(msg)}
  const total=+t.totalLength,done=+t.completedLength,rate=+t.downloadSpeed
  cell(total?size(total):'—')
  const pct=state=='complete'?100:total?Math.floor(100*done/total):null
@@ -107,13 +144,15 @@ function draw(){
  }
  if(file.uris.length)button('copy','Copy link')
  if(['active','waiting','paused'].includes(state))button('move','Move')
+ if(['active','waiting','paused'].includes(state))button('limit','Speed')
  if(state=='paused')button('unpause','Resume')
  if(state=='active'||state=='waiting')button('pause','Pause')
  if(state=='waiting')button('top','Move to top')
- if(state=='error'){button('retry','Retry');if(file.path)button('deleteFailed','Delete files')}
+ if(state=='error'){button('retry','Retry');if(file.path&&(+t.completedLength>0||t.errorCode==='8'||/range|resume/i.test(t.errorMessage)))button('restart','Start fresh');if(file.path)button('deleteFailed','Delete files')}
  if(['complete','error'].includes(state))button('removeDownloadResult','Clear')
  else button('remove','Remove')
  }
+ selection()
  $('#empty').hidden=!!body.rows.length
  $('h3').textContent=filter=='all'?'No downloads yet':'No matching downloads'
  $('#count').textContent=tasks.length+' downloads · '+tasks.filter(t=>t.status=='active').length+' active'
@@ -177,14 +216,68 @@ async function run(action,id){
   const path=tasks.find(t=>t.gid===id)?.files[0]?.path
   if(!path||!confirm('Permanently delete these files and clear this failed download?\n\n'+path+'\n'+path+'.aria2\n\nThis cannot be undone.'))return
  }
+ if(action==='restart'&&!confirm('Download again from zero under a new filename? The partial file will stay on disk.'))return
+ if(action==='limit'){
+ const value=prompt('Download limit in KiB/s (0 for unlimited)')
+ if(value===null)return
+ try{await api('limit',id,null,null,{speed:Number(value)});notifyUser('Limit updated')}catch(e){$('#error').textContent=e.message}
+ return
+ }
  if(action=='remove'&&!confirm('Remove this download? Partial files will stay on disk.'))return
  busy=true;$('#error').textContent=''
  try{await api(action,id,$('#url').value,action=='add'?$('#folder').value.trim():undefined);if(action==='deleteFailed')notifyUser('Partial download deleted');if(action=='add'){$('#url').value='';$('#folder').value='';selectLocation()}await refresh()}
  catch(e){$('#error').textContent=e.message}finally{busy=false}
 }
-$('form').onsubmit=e=>{e.preventDefault();run('add')}
+function visible(){return tasks.filter(t=>$('#filter').value==='all'||t.status===$('#filter').value)}
+function selection(){
+ for(const id of selected)if(!tasks.some(t=>t.gid===id))selected.delete(id)
+ const rows=visible(),all=$('#selectAll')
+ all.checked=rows.length>0&&rows.every(t=>selected.has(t.gid))
+ all.indeterminate=!all.checked&&rows.some(t=>selected.has(t.gid))
+ $('#bulk').hidden=!selected.size;$('#selectedCount').textContent=selected.size+' selected'
+}
+$('#selectAll').onchange=e=>{for(const t of visible())if(e.target.checked)selected.add(t.gid);else selected.delete(t.gid);draw()}
+$('#bulk').onclick=async e=>{
+ const op=e.target.dataset.bulk;if(!op||busy)return
+ const rows=tasks.filter(t=>selected.has(t.gid)&&({pause:['active','waiting'],unpause:['paused'],deleteFailed:['error']}[op]?.includes(t.status)??true))
+ if(!rows.length)return notifyUser('No matching downloads selected')
+ if(op==='remove'&&!confirm('Remove '+rows.length+' entries? Files stay on disk.'))return
+ if(op==='deleteFailed'&&!confirm('Permanently delete these partial files and their .aria2 data?\n'+rows.map(t=>t.files[0].path).join('\n')))return
+ await batch(rows,async t=>{await api(op==='remove'&&['complete','error'].includes(t.status)?'removeDownloadResult':op,t.gid);selected.delete(t.gid)})
+}
+async function batch(items,fn){
+ busy=true;const errors=[]
+ try{for(const item of items)try{await fn(item)}catch(e){errors.push(e.message)}
+ $('#error').textContent=errors.join(' · ');await refresh()}finally{busy=false}
+}
+$('form').onsubmit=async e=>{
+ e.preventDefault();if(busy)return
+ const links=$('#url').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+ const filename=$('#filename').value.trim(),speed=Number($('#fileRate').value),folder=$('#folder').value.trim()
+ if(filename&&links.length>1)return notifyUser('Rename one download at a time')
+ const failed=[]
+ await batch(links,async url=>{try{await api('add',null,url,folder,{filename,speed})}catch(e){failed.push(url);throw e}})
+ $('#url').value=failed.join('\n')
+ if(!failed.length){$('#filename').value='';$('#folder').value='';selectLocation()}
+}
+$('#apply').onclick=async()=>{
+ try{
+ const categories={}
+ for(const line of $('#rules').value.split('\n')){
+ if(!line.trim())continue
+ const [extensions,...rest]=line.split('=')
+ for(const ext of extensions.split(','))categories[ext.trim().toLowerCase().replace(/^\./,'')]=rest.join('=').trim()
+ }
+ await api('configure',null,null,null,{settings:{speed:Number($('#globalRate').value),concurrent:Number($('#concurrent').value),categories}})
+ $('#error').textContent='';notifyUser('Settings saved')
+ }catch(e){$('#error').textContent=e.message}
+}
+api('settings').then(s=>{
+ $('#globalRate').value=s.speed;$('#concurrent').value=s.concurrent
+ $('#rules').value=Object.entries(s.categories||{}).map(([ext,dir])=>ext+' = '+dir).join('\n')
+}).catch(e=>$('#error').textContent=e.message)
 document.onclick=e=>{const {action,id}=e.target.dataset;if(action)run(action,id)}
-$('#filter').onchange=draw
+$('#filter').onchange=()=>{selected.clear();draw()}
 function selectLocation(){
  for(const b of $('#locations').querySelectorAll('[data-folder]'))b.setAttribute('aria-pressed',String(b.dataset.folder===$('#folder').value))
 }

@@ -17,7 +17,7 @@ var folderMu sync.Mutex
 func destination(folder string, save bool) (string, error) {
 	folderMu.Lock()
 	defer folderMu.Unlock()
-	settings := filepath.Join(downloadRoot, ".aria2-web-folder")
+	settings := configFile(".aria2-web-folder")
 	if folder == "" && !save {
 		data, e := os.ReadFile(settings)
 		if e != nil && !os.IsNotExist(e) {
@@ -55,7 +55,7 @@ func destination(folder string, save bool) (string, error) {
 }
 
 func saveSetting(settings string, data []byte) error {
-	f, e := os.CreateTemp(downloadRoot, ".folder-*")
+	f, e := os.CreateTemp(filepath.Dir(settings), ".folder-*")
 	if e != nil {
 		return e
 	}
@@ -87,7 +87,7 @@ func locations(action, folder string) ([]string, error) {
 	}
 	folderMu.Lock()
 	defer folderMu.Unlock()
-	file := filepath.Join(downloadRoot, ".aria2-web-locations")
+	file := configFile(".aria2-web-locations")
 	list := []string{}
 	data, err := os.ReadFile(file)
 	if err == nil {

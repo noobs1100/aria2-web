@@ -12,6 +12,7 @@ input,button{border:1px solid #d8dfe9;padding:9px;border-radius:6px;background:w
 input{flex:1;min-width:0}button{cursor:pointer;margin-left:auto}form button{background:#245bd6;color:white}
 pre,output{display:block;background:#edf2fa;border-radius:6px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 output:empty{display:none}td{border-top:1px solid #dde3ed;padding:8px 4px;vertical-align:top}td:first-child{font-family:monospace}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark}body{background:#101624;color:#e5ebf6}section,input,button,pre,output{background:#1b2536;color:#e5ebf6;border-color:#39465d}a{color:#8eb6ff}td{border-color:#334155}}
 </style>
 <a href="/">← Downloads</a>
 <h1>API & keys</h1>
@@ -32,10 +33,12 @@ Send JSON with your key in the Authorization header. Set <code>ARIA_KEY</code> t
   -d '{"action":"pause","id":"YOUR_GID"}' ORIGIN/api</pre>
 <table>
 <tr><td>list</td><td>Returns three arrays in order [active, waiting (including paused), stopped]. Each item includes gid, status, files, completedLength, totalLength and downloadSpeed. Sizes and bytes per second are decimal strings.</td></tr>
-<tr><td>add</td><td>Pass url for a direct HTTP or HTTPS file. Optional folder selects a subfolder such as Videos/Series. Omit it to use the saved default or pass "." to use the root. Returns a download ID (gid).</td></tr>
+<tr><td>add</td><td>Pass url for a direct HTTP or HTTPS file. Optional filename changes the output name and speed sets KiB/s (0 unlimited). Optional folder selects a subfolder such as Videos/Series. Omit it to use the saved default or pass "." to use the root. Returns a download ID (gid).</td></tr>
 <tr><td>pause, unpause</td><td>Pass id to pause or resume one job. Returns its gid.</td></tr>
 <tr><td>pauseAll, unpauseAll</td><td>Pause or resume the queue. Returns "OK".</td></tr>
 <tr><td>top</td><td>Move queued id to the front. Returns the new position.</td></tr>
+<tr><td>limit</td><td>Pass id and speed in KiB/s. Zero removes the limit.</td></tr>
+<tr><td>restart</td><td>Start a failed id from zero under a new filename. Keeps the partial download.</td></tr>
 <tr><td>move</td><td>Pass id and folder to relocate an unfinished download on the same filesystem. Use . for the root. Active jobs resume automatically. Returns the gid.</td></tr>
 <tr><td>retry</td><td>Retry failed id. Returns a new gid.</td></tr>
 <tr><td>remove</td><td>Stop and remove id. Files stay on disk. Returns its gid.</td></tr>

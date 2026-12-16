@@ -12,12 +12,12 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -53,26 +53,32 @@ func rpc(method string, args ...any) (json.RawMessage, error) {
 }
 
 func add(raw, folder string) (json.RawMessage, error) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") || strings.HasSuffix(strings.ToLower(strings.TrimRight(u.Path, "/ ")), ".torrent") {
-		return nil, errors.New("Enter a direct HTTP or HTTPS file URL. Torrents are disabled.")
-	}
-	dir, e := destination(folder, false)
-	if e != nil {
-		return nil, e
-	}
-	return rpc("addUri", []string{u.String()}, map[string]string{"dir": dir})
+	return addWithOptions(raw, folder, "", 0)
 }
 
-func action(name, id, raw, folder string) (any, error) {
+func action(req request, admin bool) (any, error) {
 	queueMu.Lock()
 	defer queueMu.Unlock()
+	name, id, raw, folder := req.Action, req.ID, req.URL, req.Folder
 	if name == "move" {
 		return moveJob(id, folder)
 	}
+	if admin && name == "settings" {
+		return settings, nil
+	}
+	if admin && name == "configure" {
+		return configure(req.Settings)
+	}
+	if name == "limit" {
+		limit, e := rate(req.Speed)
+		if e != nil {
+			return nil, e
+		}
+		return rpc("changeOption", id, map[string]string{"max-download-limit": limit})
+	}
 	switch name {
 	case "list":
-		keys := []string{"gid", "dir", "status", "totalLength", "completedLength", "downloadSpeed", "files", "errorMessage"}
+		keys := []string{"gid", "dir", "status", "totalLength", "completedLength", "downloadSpeed", "files", "errorMessage", "errorCode"}
 		active, e := rpc("tellActive", keys)
 		if e != nil {
 			return nil, e
@@ -94,7 +100,7 @@ func action(name, id, raw, folder string) (any, error) {
 		}
 		return []json.RawMessage{active, waiting, stopped}, e
 	case "add":
-		return add(raw, folder)
+		return addWithOptions(raw, folder, req.Filename, req.Speed)
 	case "pauseAll", "unpauseAll":
 		return rpc(name)
 	case "removeDownloadResult":
@@ -103,14 +109,17 @@ func action(name, id, raw, folder string) (any, error) {
 		return rpc(name, id)
 	case "top":
 		return rpc("changePosition", id, 0, "POS_SET")
-	case "retry":
+	case "retry", "restart":
 		data, e := resultStatus(id)
 		if e != nil {
 			return nil, e
 		}
 		var task struct {
 			Status, Dir string
-			Files       []struct{ Uris []struct{ URI string } }
+			Files       []struct {
+				Path string
+				Uris []struct{ URI string }
+			}
 		}
 		if json.Unmarshal(data, &task) != nil || task.Status != "error" || len(task.Files) == 0 || len(task.Files[0].Uris) == 0 {
 			return nil, errors.New("No failed URL to retry")
@@ -119,7 +128,21 @@ func action(name, id, raw, folder string) (any, error) {
 		if e != nil {
 			return nil, e
 		}
-		result, e := add(task.Files[0].Uris[0].URI, relative)
+		filename := filepath.Base(task.Files[0].Path)
+		if filename == "." {
+			filename = ""
+		}
+		if name == "restart" {
+			if filename == "" {
+				return nil, errors.New("No partial filename available")
+			}
+			ext := filepath.Ext(filename)
+			filename = strings.TrimSuffix(filename, ext) + "-restart-" + rand.Text()[:6] + ext
+		}
+		result, e := addWithOptions(task.Files[0].Uris[0].URI, relative, filename, 0)
+		if name == "restart" {
+			return result, e
+		}
 		if e == nil {
 			_, e = clearResult(id)
 		}
@@ -131,6 +154,14 @@ func action(name, id, raw, folder string) (any, error) {
 func serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	if r.URL.Path == "/healthz" {
+		if _, e := rpc("getVersion"); e != nil {
+			http.Error(w, "unavailable", 503)
+			return
+		}
+		w.WriteHeader(204)
+		return
+	}
 	if !authorized(w, r) {
 		return
 	}
@@ -157,7 +188,7 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		manageKeys(w, r)
 		return
 	}
-	var req struct{ Action, ID, URL, Folder string }
+	var req request
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&req) != nil {
 		http.Error(w, "Invalid request", 400)
 		return
@@ -189,7 +220,7 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		result, e = deleteFailed(req.ID)
 		queueMu.Unlock()
 	} else {
-		result, e = action(req.Action, req.ID, req.URL, req.Folder)
+		result, e = action(req, r.URL.Path == "/ui")
 	}
 	if e != nil {
 		http.Error(w, e.Error(), 400)
@@ -205,6 +236,7 @@ func main() {
 	}
 	addr := flag.String("listen", "127.0.0.1:8080", "web address")
 	dir := flag.String("dir", "downloads", "download directory")
+	config := flag.String("config", os.Getenv("ARIA2_WEB_CONFIG"), "application state directory")
 	flag.Parse()
 	root, e := filepath.Abs(*dir)
 	if e != nil {
@@ -213,7 +245,11 @@ func main() {
 	if e = os.MkdirAll(root, 0755); e != nil {
 		log.Fatal(e)
 	}
-	session := filepath.Join(root, ".aria2-session")
+	downloadRoot = root
+	if e = setupConfig(*config); e != nil {
+		log.Fatal(e)
+	}
+	session := configFile(".aria2-session")
 	file, e := os.OpenFile(session, os.O_CREATE|os.O_RDWR, 0600)
 	if e != nil {
 		log.Fatal(e)
@@ -230,7 +266,7 @@ func main() {
 	if e = loadFailures(); e != nil {
 		log.Fatal(e)
 	}
-	initAccess(root)
+	initAccess(configRoot)
 	web, e := net.Listen("tcp", *addr)
 	if e != nil {
 		log.Fatal(e)
@@ -249,6 +285,8 @@ func main() {
 	secret := hex.EncodeToString(key)
 	token = "token:" + secret
 	cmd := exec.Command("aria2c", "--no-conf", "--enable-rpc", "--rpc-listen-all=false", fmt.Sprintf("--rpc-listen-port=%d", port), "--rpc-secret="+secret, "--dir="+root, "--input-file="+session, "--save-session="+session, "--save-session-interval=10", "--follow-torrent=false", "--follow-metalink=false", "--enable-dht=false", "--enable-dht6=false", "--enable-peer-exchange=false", "--summary-interval=0", "--console-log-level=warn", "--file-allocation=none")
+	limit, _ := rate(settings.Speed)
+	cmd.Args = append(cmd.Args, "--max-overall-download-limit="+limit, "--max-concurrent-downloads="+strconv.Itoa(settings.Concurrent), "--always-resume=true")
 	// Android app sandboxes may require launching native executables via linker64.
 	if prefix := os.Getenv("ARIA2_ANDROID_PREFIX"); prefix != "" {
 		args := []string{filepath.Join(prefix, "bin/aria2c"), "--ca-certificate=" + filepath.Join(prefix, "etc/tls/cert.pem")}

@@ -19,7 +19,7 @@ type cleanupJob struct {
 }
 
 func loadFailures() error {
-	data, err := os.ReadFile(filepath.Join(downloadRoot, ".aria2-web-failed"))
+	data, err := os.ReadFile(configFile(".aria2-web-failed"))
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -58,7 +58,7 @@ func clearResult(id string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = saveSetting(filepath.Join(downloadRoot, ".aria2-web-failed"), data); err != nil {
+	if err = saveSetting(configFile(".aria2-web-failed"), data); err != nil {
 		return nil, err
 	}
 	delete(archived, id)
