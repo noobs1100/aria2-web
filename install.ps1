@@ -8,16 +8,22 @@
     $port = if ($env:AW_PORT) { [int]$env:AW_PORT } else { 8181 }
     $bind = if ($env:AW_BIND) { $env:AW_BIND } else { '127.0.0.1' }
     if ($port -lt 1 -or $port -gt 65535 -or $bind -notin '127.0.0.1','0.0.0.0') { throw 'Invalid AW_PORT or AW_BIND' }
+    $update = $env:AW_UPDATE -eq '1'
     $docker = $false
-    if ($env:AW_MODE -ne 'windows' -and (Get-Command docker -ErrorAction SilentlyContinue)) {
+    if (!($update -and (Test-Path "$root/config.json")) -and $env:AW_MODE -ne 'windows' -and (Get-Command docker -ErrorAction SilentlyContinue)) {
         try { $docker = (docker info --format '{{.OSType}}' 2>$null) -eq 'linux' } catch { $docker = $false }
     }
     $existing = $docker -and (docker ps -a --filter 'name=^/aria2-web$' --format '{{.Names}}') -eq 'aria2-web'
     $defaultDir = Join-Path (Get-Location).Path 'downloads'
-    $image = 'ghcr.io/noobs1100/aria2-web:v1.0.3'
+    $image = 'ghcr.io/noobs1100/aria2-web:latest'
     if ($existing) {
         $info = (docker inspect aria2-web | ConvertFrom-Json)[0]
-        $image = $info.Image
+        if ($update) {
+            docker pull $image
+            if ($LASTEXITCODE) { throw 'Image pull failed' }
+        } else { $image = $info.Image }
+        $configMount = $info.Mounts | Where-Object Destination -eq '/config'
+        if ($configMount) { $storage = if ($configMount.Type -eq 'volume') { $configMount.Name } else { $configMount.Source } }
         $mount = $info.Mounts | Where-Object Destination -eq '/downloads'
         if (!$mount) { throw 'Missing /downloads mount' }
         $defaultDir = if ($mount.Type -eq 'volume') { $mount.Name } else { $mount.Source }
@@ -32,14 +38,14 @@
     }
     $password = $env:ARIA2_WEB_PASSWORD
     $dir = $env:AW_DIR
-    if ($env:AW_NONINTERACTIVE -ne '1' -and !$env:CI -and ![Console]::IsInputRedirected) {
+    if (!$update -and $env:AW_NONINTERACTIVE -ne '1' -and !$env:CI -and ![Console]::IsInputRedirected) {
         if (!$password) {
             $secret = Read-Host 'Admin password (blank keeps existing or generates one)' -AsSecureString
             $password = [Net.NetworkCredential]::new('', $secret).Password
         }
         if (!$dir) { $dir = Read-Host "Download folder [$defaultDir]" }
     }
-    if ($existing -and !$password -and !$dir -and !$env:AW_PORT -and !$env:AW_BIND) {
+    if (!$update -and $existing -and !$password -and !$dir -and !$env:AW_PORT -and !$env:AW_BIND) {
         docker update --restart unless-stopped aria2-web
         docker start aria2-web
         docker port aria2-web
@@ -71,7 +77,8 @@
         }
         try {
             $env:ARIA2_WEB_PASSWORD = $password
-            docker run -d --name aria2-web --restart unless-stopped -e ARIA2_WEB_PASSWORD -p "${bind}:${port}:8080" -v "${dir}:/downloads" $image
+            if (!$storage) { $storage = "aria2-web-config" }
+            docker run -d --name aria2-web --restart unless-stopped -e ARIA2_WEB_PASSWORD -p "${bind}:${port}:8080" -v "${dir}:/downloads" -v "${storage}:/config" $image
             if ($LASTEXITCODE) { throw 'Docker run failed' }
         } catch {
             if ($backup) { docker rm -f aria2-web; docker rename $backup aria2-web; docker start aria2-web }
@@ -85,7 +92,11 @@
         }
         $zip = Join-Path $root 'aria2.zip'
         $exe = Join-Path $root 'aria2-web.exe'
-        Get-VerifiedFile 'https://github.com/noobs1100/aria2-web/releases/download/v1.0.3/aria2-web-windows-amd64.exe' "$exe.new" '35ac4c483c8639ea3329856903674e1b3c9a6d6f51d92bd1b33d5208854a3917'
+        $base = 'https://github.com/noobs1100/aria2-web/releases/latest/download'
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile "$root/SHA256SUMS"
+        $line = Get-Content "$root/SHA256SUMS" | Where-Object { $_.EndsWith('  aria2-web-windows-amd64.exe') }
+        if (!$line) { throw 'Missing Windows release checksum' }
+        Get-VerifiedFile "$base/aria2-web-windows-amd64.exe" "$exe.new" $line.Substring(0,64)
         Get-VerifiedFile 'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip' $zip '67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288'
         $task = 'aria2-web'
         if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
@@ -102,6 +113,7 @@
         @'
 $ErrorActionPreference = 'Stop'
 $config = Get-Content "$PSScriptRoot/config.json" -Raw | ConvertFrom-Json
+$env:ARIA2_WEB_CONFIG = "$PSScriptRoot/state"
 $env:Path = $config.bin + ';' + $env:Path
 $env:ARIA2_WEB_PASSWORD = [IO.File]::ReadAllText("$PSScriptRoot/password")
 $arguments = '-listen ' + $config.listen + ' -dir "' + $config.dir + '"'

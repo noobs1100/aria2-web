@@ -1,8 +1,12 @@
 #!/bin/sh
 set -eu
 umask 077
-version=v1.0.3
+version=${AW_VERSION:-latest}
 base=https://github.com/noobs1100/aria2-web/releases/download/$version
+if [ "$version" = latest ]; then base=https://github.com/noobs1100/aria2-web/releases/latest/download; fi
+update=${AW_UPDATE:-0}
+if [ "${1:-}" = update ]; then update=1; fi
+if [ "$update" = 1 ]; then AW_NONINTERACTIVE=1; fi
 mode=${AW_MODE:-auto}
 port=${AW_PORT:-8181}
 bind=${AW_BIND:-127.0.0.1}
@@ -11,6 +15,7 @@ fail(){ echo "$*" >&2; exit 1; }
 case "$port" in ''|*[!0-9]*) fail "Invalid port";; esac
 [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || fail "Invalid port"
 case "$bind" in ''|*[!0-9.]*) fail "Use an IPv4 address for AW_BIND";; esac
+if [ "$mode" = auto ] && [ "$update" = 1 ] && [ -s "$state/mode" ]; then mode=$(cat "$state/mode"); fi
 if [ "$mode" = auto ]; then
   if [ -d "$HOME/../alpine" ] && command -v proot >/dev/null; then mode=homedroid
   elif [ -n "${TERMUX_VERSION:-}" ] || [ -x "${PREFIX:-}/bin/pkg" ] && [ -e /system/bin/linker64 ]; then mode=termux
@@ -52,7 +57,7 @@ if [ "${AW_NONINTERACTIVE:-0}" != 1 ] && ( : </dev/tty ) 2>/dev/null; then
     IFS= read -r dir </dev/tty || exit 1
   fi
 fi
-if [ "$existing" = yes ] && [ -z "$password$dir${AW_PORT:-}${AW_BIND:-}" ]; then
+if [ "$update" != 1 ] && [ "$existing" = yes ] && [ -z "$password$dir${AW_PORT:-}${AW_BIND:-}" ]; then
   docker update --restart unless-stopped aria2-web >/dev/null
   docker start aria2-web >/dev/null
   docker port aria2-web
@@ -76,7 +81,8 @@ backup=
 if [ "$mode" = docker ]; then
   image=ghcr.io/noobs1100/aria2-web:$version
   if [ "$existing" = yes ]; then
-    image=$(docker inspect -f '{{.Image}}' aria2-web)
+    if [ "$update" = 1 ]; then docker pull "$image"; else image=$(docker inspect -f '{{.Image}}' aria2-web); fi
+    config_mount=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/config"}}{{if eq .Type "volume"}}{{.Name}}{{else}}{{.Source}}{{end}}{{end}}{{end}}' aria2-web)
     backup=aria2-web-previous-$$
     docker stop aria2-web >/dev/null
     docker rename aria2-web "$backup"
@@ -88,7 +94,7 @@ if [ "$mode" = docker ]; then
     trap rollback EXIT
   fi
   docker run -d --name aria2-web --restart unless-stopped -e ARIA2_WEB_PASSWORD \
-    -p "$bind:$port:8080" -v "$dir:/downloads" "$image"
+    -p "$bind:$port:8080" -v "$dir:/downloads" -v "${config_mount:-aria2-web-config}:/config" "$image"
 else
   printf '%s\n' "$password" > password
   chmod 600 password
@@ -99,15 +105,6 @@ else
         export PROOT_LOADER="$(dirname "$(readlink -f "$(command -v proot)")")/libproot-loader.so"
         export PROOT_TMP_DIR="$HOME/../../cache"
         proot -0 -r "$HOME/../alpine" -b /dev -b /proc -b /sys -w /root /usr/bin/env PATH=/bin:/usr/bin:/sbin:/usr/sbin /sbin/apk add aria2 ca-certificates
-      fi
-      if [ -s listen ] && [ -f service ] && [ ! -f stopped ]; then
-        sh service stop
-        i=0
-        while ! flock -n 0 <lock 2>/dev/null; do
-          sleep 1
-          i=$((i+1))
-          [ "$i" -lt 20 ] || fail "Could not stop previous supervisor"
-        done
       fi
       ;;
     termux)
@@ -127,16 +124,30 @@ else
     *) fail "AW_MODE must be docker, systemd, termux or homedroid";;
   esac
   case "$os-$(uname -m)" in
-    linux-x86_64) arch=amd64; hash=df4ca4bb07c73f7b8ee3cc826f0560b27116cbed1734276fe3238d63dd604470;;
-    linux-aarch64|linux-arm64) arch=arm64; hash=1062f807dbc65b665e993b681152ea2ab370784dc64d7298fbe2a5697ad38100;;
-    android-aarch64|android-arm64) arch=arm64; hash=fc130232a8846c96fa62d1ef78169b8fa2a593a574e9460e2dd21d75dabfb83a;;
+    linux-x86_64) arch=amd64;;
+    linux-aarch64|linux-arm64) arch=arm64;;
+    android-aarch64|android-arm64) arch=arm64;;
     *) fail "Unsupported CPU for $os";;
   esac
+  curl -fsSL --retry 3 --connect-timeout 15 "$base/SHA256SUMS" -o sums.tmp
+  hash=$(awk -v asset="aria2-web-$os-$arch" '$2==asset {print $1}' sums.tmp)
+  [ "${#hash}" = 64 ] || fail "Missing release checksum"
   if ! echo "$hash  aria2-web" | sha256sum -c - >/dev/null 2>&1; then
     curl -fLsS --retry 3 --connect-timeout 15 "$base/aria2-web-$os-$arch" -o binary.tmp
     echo "$hash  binary.tmp" | sha256sum -c -
     chmod 700 binary.tmp
     mv binary.tmp aria2-web
+  fi
+  if [ "$mode" = homedroid ]; then
+      if [ -s listen ] && [ -f service ] && [ ! -f stopped ]; then
+        sh service stop
+        i=0
+        while ! flock -n 0 <lock 2>/dev/null; do
+          sleep 1
+          i=$((i+1))
+          [ "$i" -lt 20 ] || fail "Could not stop previous supervisor"
+        done
+      fi
   fi
   if [ -s listen ]; then
     old=$(cat listen)
@@ -148,7 +159,7 @@ else
   cat > run <<'RUN'
 cd "$HOME/.local/share/aria2-web" || exit 1
 export ARIA2_WEB_PASSWORD="$(cat password)"
-exec ./aria2-web -listen "$(cat listen)" -dir "$(cat directory)"
+exec ./aria2-web -config "$PWD/config" -listen "$(cat listen)" -dir "$(cat directory)"
 RUN
   case "$mode" in
     systemd)
@@ -196,9 +207,11 @@ case "$1" in
     export PROOT_TMP_DIR="$HOME/../../cache"
     while [ ! -f stopped ]; do
       export ARIA2_WEB_PASSWORD="$(cat password)"
+      target=/mnt/aw-downloads
+      if [ "$(cat directory)" = "$(cd "$HOME/../alpine" && pwd -P)/media" ]; then target=/media; fi
       proot -0 --kill-on-exit -r "$HOME/../alpine" -b /dev -b /proc -b /sys \
         -b "$PWD:/mnt/homedroid" -b "$(cat directory):/mnt/aw-downloads" \
-        -w /mnt/homedroid /usr/bin/env PATH=/bin:/usr/bin /bin/sh -c 'echo $$ > app.pid; exec ./aria2-web -listen "$1" -dir /mnt/aw-downloads' sh "$(cat listen)" </dev/null &
+        -w /mnt/homedroid /usr/bin/env PATH=/bin:/usr/bin /bin/sh -c 'echo $$ > app.pid; exec ./aria2-web -listen "$1" -config /mnt/homedroid/config -dir "$2"' sh "$(cat listen)" "$target" </dev/null &
       child=$!
       while kill -0 "$child" 2>/dev/null; do
         if [ -f stopped ]; then
@@ -232,6 +245,7 @@ while [ "$i" -lt 15 ]; do
       chmod 600 password
       if [ -n "$backup" ]; then docker rm "$backup" >/dev/null; fi
     fi
+    echo "$mode" > mode
     echo "Ready on $bind:$port. Login admin. Read password with cat $state/password"
     exit 0
   fi

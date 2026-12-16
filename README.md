@@ -17,7 +17,7 @@ Magnet links and URLs ending in `.torrent` are rejected. Automatic torrent and M
 
 Setup asks for an **admin password** and a **download folder**. Press Enter for a generated password and `./downloads` inside the directory where you ran setup. Blank answers on a rerun keep your existing settings. To skip either prompt, set `ARIA2_WEB_PASSWORD` or `AW_DIR` before running setup. Set `AW_NONINTERACTIVE=1` to skip both prompts.
 
-Rerun the installer with a new password to change it. Changing the root folder leaves the old downloads, queue, saved default and API keys in their original folder. Changing settings on a Docker installation recreates the container. The installer preserves the image, mapped web port and download mount unless overridden. Use your own deployment configuration for containers with custom options.
+Rerun the installer with a new password to change it. Changing the download root leaves existing files in place. Finish or clear pending jobs first. Changing settings on a Docker installation recreates the container. The installer preserves the image, mapped web port and download mount unless overridden. Use your own deployment configuration for containers with custom options.
 
 ### Windows PowerShell
 
@@ -71,6 +71,22 @@ curl -fsSL https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.sh
 - With no overrides the installer starts an existing `aria2-web` container and sets its restart policy. The manual commands below are alternatives to the installer.
 - Manage the service with `docker restart aria2-web`, `systemctl --user restart aria2-web`, or `sv restart aria2-web` on Termux. For HomeDroid use `sh ~/.local/share/aria2-web/service stop` or `sh ~/.local/share/aria2-web/service start`. The HomeDroid installer adds a startup line to `~/.mkshrc`. Its log is at `~/.local/share/aria2-web/log`.
 
+## Update an installed service
+
+Run the installer in update mode with the same account as the original setup. It downloads the latest release, verifies native executables against SHA256SUMS, and reuses the existing password, port, directory and application settings. Back up both volumes before upgrading. Custom Docker deployments should pull the new image and recreate the container with their own run options.
+
+Linux, Termux and HomeDroid
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.sh | sh -s -- update
+```
+
+Windows PowerShell
+
+```powershell
+$env:AW_UPDATE='1'; try { irm https://raw.githubusercontent.com/noobs1100/aria2-web/main/install.ps1 | iex } finally { Remove-Item Env:AW_UPDATE }
+```
+
 ## Docker
 
 The public GitHub Container Registry image includes aria2 and supports Linux AMD64 and ARM64. No registry login is required.
@@ -80,6 +96,7 @@ docker pull ghcr.io/noobs1100/aria2-web:latest
 docker run -d --name aria2-web \
   --restart unless-stopped \
   -p 127.0.0.1:8081:8080 \
+  -v aria2-web-config:/config \
   -v aria2-data:/downloads \
   ghcr.io/noobs1100/aria2-web:latest
 docker logs aria2-web
@@ -99,6 +116,7 @@ docker run -d --name aria2-web \
   --restart unless-stopped \
   -p 8081:8080 \
   -e ARIA2_WEB_PASSWORD \
+  -v aria2-web-config:/config \
   -v /hdd/hdd3/media:/downloads \
   ghcr.io/noobs1100/aria2-web:latest
 unset ARIA2_WEB_PASSWORD
@@ -149,6 +167,14 @@ export ARIA2_ANDROID_PREFIX="$PWD/term"
 /system/bin/linker64 "$PWD/aria2-web" -listen 127.0.0.1:8080
 ```
 
+## Queue controls
+
+Paste one URL per line and press **Add**. Use **Filename and speed** to rename one file or set a per-file rate for a batch. **Speed** changes the limit on an unfinished job. Rates are in KiB/s and zero means unlimited.
+
+**Download limits and categories** saves a global speed cap, a concurrency limit (1–100) and extension rules such as `mp4,mkv = Movies`. Routing uses the chosen filename or URL path. A manual folder overrides rules. Unmatched files use the saved default.
+
+Select individual rows or **Select visible** to pause, resume or remove queue entries. Removing entries keeps files. **Delete failed files** asks for confirmation before deleting eligible partial files. When a source rejects resume, **Start fresh** creates a new download with a unique name and keeps the old partial file. The UI follows the system dark mode setting.
+
 ## Choose a download folder
 
 In **Save to**, enter a relative folder such as `Videos/Series` and click **Add** for a one-off download. Click **Save as default** to use that folder for future downloads. Leave the field empty when adding a link to use the saved default. Save `.` to reset the default to the configured root.
@@ -182,7 +208,7 @@ The optional `folder` field overrides the default for one job. The list response
 
 ## Storage and restarts
 
-Keep the download directory mounted across container updates. It holds unfinished jobs, hidden session files, aria2 control files and API key hashes. Protect it because saved URLs may contain credentials. Resume depends on HTTP range support. Completed history resets on restart. Removing a job leaves files on disk.
+Keep both Docker volumes mounted. Media and its .aria2 control files live in /downloads. The /config volume stores API key hashes, folder shortcuts, limits, routing rules and session state. Native services use a separate state directory. Standalone binaries default to a per-download-root directory under the user configuration directory. Override with `-config` or `ARIA2_WEB_CONFIG`. On first startup the application migrates legacy hidden state from the media folder. The unauthenticated `/healthz` endpoint returns 204 when aria2 responds. Protect it because saved URLs may contain credentials. Resume depends on HTTP range support. Completed history resets on restart. Removing a job leaves files on disk.
 
 ## Build from source
 
@@ -193,3 +219,8 @@ go test ./...
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o aria2-web .
 docker build -t aria2-web .
 ```
+
+
+## Test and release
+
+`./release.sh` runs Go tests and vet, then builds all four binaries and SHA256SUMS. For the browser suite install Playwright and Chromium and run `AW_BINARY=./dist/aria2-web-linux-amd64 node tests/e2e.cjs` on Linux with aria2 installed. Pushing a version tag runs the test suite, publishes the multi-platform GHCR image, and creates the GitHub release from the tested binaries.

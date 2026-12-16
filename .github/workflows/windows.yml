@@ -18,11 +18,17 @@ jobs:
         run: |
           try {
             ./install.ps1
-            if (!(Test-Path "./downloads/.aria2-session")) { throw "Wrong default folder" }
+            if (!(Test-Path "./downloads") -or !(Test-Path "$env:LOCALAPPDATA/aria2-web/state/.aria2-session")) { throw "Wrong default folders" }
             $env:ARIA2_WEB_PASSWORD = [guid]::NewGuid().ToString()
             $env:AW_DIR = "new folder"
             ./install.ps1
-            if (!(Test-Path "./new folder/.aria2-session")) { throw "Wrong override folder" }
+            if (!(Test-Path "./new folder") -or (Test-Path "./new folder/.aria2-session")) { throw "Wrong override folder" }
+            $env:AW_UPDATE = "1"
+            $env:AW_DIR = $null
+            $env:ARIA2_WEB_PASSWORD = $null
+            $before = Get-Content "$env:LOCALAPPDATA/aria2-web/password"
+            ./install.ps1
+            if ($before -ne (Get-Content "$env:LOCALAPPDATA/aria2-web/password")) { throw "Password changed" }
           } finally {
             Get-ScheduledTaskInfo aria2-web -ErrorAction SilentlyContinue
             Get-Content "$env:LOCALAPPDATA/aria2-web/service.log" -ErrorAction SilentlyContinue
