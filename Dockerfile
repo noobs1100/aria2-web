@@ -1,6 +1,6 @@
 FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
 WORKDIR /src
-COPY go.mod main.go settings.go cleanup.go move.go folders.go lock_unix.go keys.go index.html docs.html ./
+COPY go.mod *.go index.html docs.html ./
 COPY assets/icon.svg assets/
 ARG TARGETARCH
 RUN GOARCH=$TARGETARCH CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /aria2-web .
