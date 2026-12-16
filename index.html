@@ -166,7 +166,12 @@ function draw(){
  if(state=='active'||state=='waiting')button('pause','Pause')
  if(state=='waiting')button('top','Move to top')
  if(state=='error'){button('retry','Retry');if(file.path&&(+t.completedLength>0||t.errorCode==='8'||/range|resume/i.test(t.errorMessage)))button('restart','Start fresh');if(file.path)button('deleteFailed','Delete files')}
- if(state==='complete'&&/\.zip$/i.test(file.path))button('openZIP','Extract ZIP')
+ if(t.extractedTo){
+  const note=document.createElement('small')
+  note.textContent='Extracted to '+t.extractedTo+(t.zipDeleted?' · ZIP deleted':'')
+  name.append(note)
+  if(!t.zipDeleted)button('deleteZIP','Delete ZIP')
+ }else if(state==='complete'&&/\.zip$/i.test(file.path))button('openZIP','Extract ZIP')
  if(['complete','error'].includes(state))button('removeDownloadResult','Clear')
  else button('remove','Remove')
  }
@@ -303,6 +308,7 @@ async function run(action,id){
   return
  }
  if(busy)return
+ if(action==='deleteZIP'&&!confirm('Permanently delete the original ZIP? The extracted files will stay.'))return
  if(action==='deleteFailed'){
   const path=tasks.find(t=>t.gid===id)?.files[0]?.path
   if(!path||!confirm('Permanently delete these files and clear this failed download?\n\n'+path+'\n'+path+'.aria2\n\nThis cannot be undone.'))return

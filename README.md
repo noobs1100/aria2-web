@@ -187,6 +187,8 @@ Use **Copy link** to copy a download’s source URL. Treat signed links as priva
 
 Use **Extract ZIP** on a completed ZIP download to preview its contents and unpack it on the server. The default creates a folder named after the archive beside it. You can choose a saved location or enter a new folder relative to the download root. The parent must already exist. The app keeps the ZIP and refuses to overwrite an existing folder. You can close the dialog while extraction runs and reopen it to check progress or cancel. If the app stops abruptly during extraction, check the output folder for incomplete files before retrying.
 
+**Extracted** stays visible across restarts. Use **Delete ZIP** on an extracted download to remove the original archive and keep the extracted files.
+
 ZIP extraction handles one archive at a time, up to 100,000 entries and 256 GiB unpacked. It rejects encrypted archives, symbolic links and paths outside the output folder. Nested archives are extracted as files.
 
 For a failed download, **Clear** removes the history entry and keeps the files. **Delete files** permanently removes the partial file and its matching `.aria2` resume data after confirmation. The web UI refuses deletion if it cannot verify the partial file or another unfinished job may be using it. The API cannot delete files.

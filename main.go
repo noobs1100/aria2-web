@@ -79,6 +79,11 @@ func action(req request, admin bool) (any, error) {
 		return rpc("changeOption", id, map[string]string{"max-download-limit": limit})
 	}
 	switch name {
+	case "deleteZIP":
+		if !admin {
+			return nil, errors.New("ZIP deletion is available in the web UI only")
+		}
+		return archiveAction(req)
 	case "inspectZIP", "extract", "extractStatus", "cancelExtract":
 		return archiveAction(req)
 	case "list":
@@ -93,14 +98,14 @@ func action(req request, admin bool) (any, error) {
 		}
 		stopped, e := rpc("tellStopped", -1, 1000, keys)
 		if e == nil {
-			results, e := mergeZIPHistory(stopped)
-			if e != nil {
-				return nil, e
+			results, mergeErr := mergeZIPHistory(stopped)
+			if mergeErr != nil {
+				return nil, mergeErr
 			}
 			for _, raw := range archived {
 				results = append(results, raw)
 			}
-			stopped, e = json.Marshal(results)
+			stopped, e = json.Marshal(withExtractionStatus(results))
 		}
 		return []json.RawMessage{active, waiting, stopped}, e
 	case "add":
@@ -267,6 +272,9 @@ func main() {
 		file.Close()
 	}
 	downloadRoot = root
+	if e = loadExtractions(); e != nil {
+		log.Fatal(e)
+	}
 	if e = loadZIPHistory(); e != nil {
 		log.Fatal(e)
 	}

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 const maxZIPBytes = 256 << 30
@@ -32,6 +33,64 @@ type extractionStatus struct {
 	Error   string `json:"error,omitempty"`
 }
 
+type extractionRecord struct {
+	extractionStatus
+	Source   string
+	Size     int64
+	Modified time.Time
+}
+
+var extracted = map[string]extractionRecord{}
+
+func saveExtractions() error {
+	data, err := json.Marshal(extracted)
+	if err != nil {
+		return err
+	}
+	return saveSetting(configFile(".aria2-web-extracted"), data)
+}
+
+func loadExtractions() error {
+	data, err := os.ReadFile(configFile(".aria2-web-extracted"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, &extracted)
+}
+
+func deleteExtractedZIP(id string) error {
+	record, ok := extracted[id]
+	if !ok || (extraction.id == id && extraction.cancel != nil) {
+		return errors.New("Finish extracting the ZIP before deleting it")
+	}
+	root, err := os.OpenRoot(downloadRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	dest, err := root.Lstat(filepath.FromSlash(record.Folder))
+	if err != nil || !dest.IsDir() {
+		return errors.New("The extracted folder is missing")
+	}
+	info, err := root.Lstat(record.Source)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != record.Size || !info.ModTime().Equal(record.Modified) {
+		return errors.New("The original ZIP has changed")
+	}
+	if _, err := root.Lstat(record.Source + ".aria2"); !os.IsNotExist(err) {
+		return errors.New("The ZIP may be in use by a download")
+	}
+	return root.Remove(record.Source)
+}
+
 var extraction struct {
 	sync.Mutex
 	id     string
@@ -43,8 +102,13 @@ func archiveAction(req request) (any, error) {
 	extraction.Lock()
 	defer extraction.Unlock()
 	switch req.Action {
+	case "deleteZIP":
+		return true, deleteExtractedZIP(req.ID)
 	case "extractStatus", "cancelExtract":
 		if extraction.id != req.ID || req.ID == "" {
+			if record, ok := extracted[req.ID]; ok {
+				return record.extractionStatus, nil
+			}
 			return extractionStatus{State: "idle"}, nil
 		}
 		if req.Action == "cancelExtract" && extraction.status.State == "running" {
@@ -69,6 +133,10 @@ func archiveAction(req request) (any, error) {
 			root.Close()
 		}
 	}()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
 	summary, err := inspectZIP(reader, source)
 	if err != nil {
 		return nil, err
@@ -131,6 +199,17 @@ func archiveAction(req request) (any, error) {
 			extraction.status.Error = err.Error()
 		default:
 			extraction.status.State = "complete"
+			prior, hadPrior := extracted[req.ID]
+			extracted[req.ID] = extractionRecord{extraction.status, source, info.Size(), info.ModTime()}
+			if err := saveExtractions(); err != nil {
+				if hadPrior {
+					extracted[req.ID] = prior
+				} else {
+					delete(extracted, req.ID)
+				}
+				extraction.status.State = "error"
+				extraction.status.Error = "Files extracted, but saving the status failed: " + err.Error()
+			}
 		}
 	}()
 	return extraction.status, nil
@@ -307,4 +386,24 @@ func copyZIPEntry(ctx context.Context, out io.Writer, entry *zip.File, progress 
 		return errors.New("ZIP entry size does not match the archive")
 	}
 	return err
+}
+
+func withExtractionStatus(results []json.RawMessage) []json.RawMessage {
+	extraction.Lock()
+	defer extraction.Unlock()
+	for i, raw := range results {
+		record, ok := extracted[completedZIP(raw)]
+		if !ok {
+			continue
+		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil {
+			continue
+		}
+		fields["extractedTo"], _ = json.Marshal(record.Folder)
+		_, err := os.Lstat(filepath.Join(downloadRoot, record.Source))
+		fields["zipDeleted"], _ = json.Marshal(os.IsNotExist(err))
+		results[i], _ = json.Marshal(fields)
+	}
+	return results
 }
