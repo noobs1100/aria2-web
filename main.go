@@ -77,6 +77,8 @@ func action(req request, admin bool) (any, error) {
 		return rpc("changeOption", id, map[string]string{"max-download-limit": limit})
 	}
 	switch name {
+	case "inspectZIP", "extract", "extractStatus", "cancelExtract":
+		return archiveAction(req)
 	case "list":
 		keys := []string{"gid", "dir", "status", "totalLength", "completedLength", "downloadSpeed", "files", "errorMessage", "errorCode"}
 		active, e := rpc("tellActive", keys)

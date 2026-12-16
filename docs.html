@@ -39,6 +39,10 @@ Send JSON with your key in the Authorization header. Set <code>ARIA_KEY</code> t
 <tr><td>top</td><td>Move queued id to the front. Returns the new position.</td></tr>
 <tr><td>limit</td><td>Pass id and speed in KiB/s. Zero removes the limit.</td></tr>
 <tr><td>restart</td><td>Start a failed id from zero under a new filename. Keeps the partial download.</td></tr>
+<tr><td>inspectZIP</td><td>Pass a completed ZIP download id. Returns the suggested folder, entry count, total unpacked bytes and up to 100 entry names.</td></tr>
+<tr><td>extract</td><td>Pass the ZIP id and optionally folder, a new path relative to the download root with an existing parent. Starts extraction in the background. The default is a folder next to the ZIP named after it.</td></tr>
+<tr><td>extractStatus</td><td>Pass id to check the latest extraction. Returns state, folder, written and total bytes, plus an error on failure. State is idle for other downloads.</td></tr>
+<tr><td>cancelExtract</td><td>Pass id to stop extraction and clean up its output. The ZIP stays on disk.</td></tr>
 <tr><td>move</td><td>Pass id and folder to relocate an unfinished download on the same filesystem. Use . for the root. Active jobs resume automatically. Returns the gid.</td></tr>
 <tr><td>retry</td><td>Retry failed id. Returns a new gid.</td></tr>
 <tr><td>remove</td><td>Stop and remove id. Files stay on disk. Returns its gid.</td></tr>

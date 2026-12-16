@@ -38,6 +38,9 @@ dialog::backdrop{background:#14233b66}dialog form{display:grid}dialog h3{margin:
 #choices,.buttons{flex-wrap:wrap}#choices{display:flex;gap:6px}
 #choices button,#cancelMove{background:#edf3ff;color:#245bd6;font-weight:500;padding:8px}
 #notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#19283e;color:white;padding:10px 16px;border-radius:8px;z-index:2}
+#zipNames{max-height:160px;overflow:auto;overflow-wrap:anywhere;padding-inline-start:24px}
+#zipStatus{min-height:1.5em}
+#zipLocations[hidden]{display:none}
 #moveError{color:#b32830}
 .buttons button[data-action="deleteFailed"]{color:#b32830;border-color:#efc3c7}
 .buttons button[data-action="deleteFailed"]:hover{background:#fff0f1}
@@ -99,6 +102,20 @@ h3{color:#e5ebf6}a,summary{color:#8eb6ff!important}
 <div class="buttons"><button type="button" id="cancelMove">Cancel</button><button id="submitMove">Move here</button></div>
 </form>
 </dialog>
+<dialog id="zipDialog">
+<form id="zipForm">
+<h3>Extract ZIP</h3>
+<p id="zipSummary" class="muted"></p>
+<details id="zipContents" hidden><summary>Archive contents</summary><ul id="zipNames"></ul></details>
+<label for="zipFolder">New folder relative to the download root</label>
+<input id="zipFolder" required autocomplete="off">
+<div id="zipLocations" class="buttons"></div>
+<small>The ZIP stays on disk. Choose a new folder inside an existing location.</small>
+<progress id="zipProgress" aria-label="Extraction progress" hidden></progress>
+<p id="zipStatus" role="status"></p>
+<div class="buttons"><button type="button" id="closeZIP">Close</button><button type="button" id="cancelZIP" hidden>Cancel extraction</button><button id="submitZIP" disabled>Extract</button></div>
+</form>
+</dialog>
 </main>
 <script>
 const $=s=>document.querySelector(s), labels={all:'All downloads',active:'Downloading',waiting:'Queued',paused:'Paused',complete:'Completed',error:'Failed'}
@@ -149,6 +166,7 @@ function draw(){
  if(state=='active'||state=='waiting')button('pause','Pause')
  if(state=='waiting')button('top','Move to top')
  if(state=='error'){button('retry','Retry');if(file.path&&(+t.completedLength>0||t.errorCode==='8'||/range|resume/i.test(t.errorMessage)))button('restart','Start fresh');if(file.path)button('deleteFailed','Delete files')}
+ if(state==='complete'&&/\.zip$/i.test(file.path))button('openZIP','Extract ZIP')
  if(['complete','error'].includes(state))button('removeDownloadResult','Clear')
  else button('remove','Remove')
  }
@@ -205,7 +223,80 @@ $('#moveForm').onsubmit=async e=>{
  }catch(err){$('#moveError').textContent=err.message}
  finally{busy=false;$('#submitMove').disabled=false;await refresh()}
 }
+let zipView=0
+async function openZIP(task){
+ const view=++zipView,id=task.gid
+ const dialog=$('#zipDialog'),status=$('#zipStatus'),submit=$('#submitZIP'),cancel=$('#cancelZIP')
+ const folder=$('#zipFolder'),progress=$('#zipProgress'),locations=$('#zipLocations')
+ const current=()=>dialog.open&&view===zipView
+ let summary
+ function show(result){
+  const working=['running','cancelling'].includes(result.state)
+  submit.disabled=working||!summary;folder.disabled=working;locations.hidden=working
+  cancel.hidden=!working;cancel.disabled=result.state==='cancelling'
+  progress.hidden=!working
+  progress.max=result.total||1
+  if(result.total)progress.value=result.written
+  else progress.removeAttribute('value')
+  status.textContent={
+   running:'Extracting '+size(result.written)+' of '+size(result.total),
+   cancelling:'Cancelling…',
+   complete:'Extracted to '+result.folder,
+   cancelled:'Extraction cancelled. ZIP kept.',
+   error:result.error
+  }[result.state]||''
+  return working
+ }
+ async function watch(result){
+  while(current()&&show(result)){
+   await new Promise(resolve=>setTimeout(resolve,500))
+   if(current())result=await api('extractStatus',id)
+  }
+ }
+ $('#zipContents').hidden=true;$('#zipContents').open=false
+ $('#zipSummary').textContent='Reading ZIP…';status.textContent=''
+ folder.value='';folder.disabled=false;submit.disabled=true;cancel.hidden=true
+ locations.replaceChildren();locations.hidden=false;progress.hidden=true
+ $('#zipForm').onsubmit=async e=>{
+  e.preventDefault();submit.disabled=true
+  try{await watch(await api('extract',id,null,folder.value.trim()))}
+  catch(err){if(current()){status.textContent=err.message;submit.disabled=false}}
+ }
+ cancel.onclick=async()=>{
+  cancel.disabled=true
+  try{await api('cancelExtract',id)}
+  catch(err){if(current()){status.textContent=err.message;cancel.disabled=false}}
+ }
+ dialog.showModal()
+ try{
+  summary=await api('inspectZIP',id)
+  if(!current())return
+  folder.value=summary.folder
+  $('#zipSummary').textContent=summary.count+' entries · '+size(summary.bytes)+' unpacked'
+  const names=$('#zipNames');names.replaceChildren()
+  for(const name of summary.names){
+   const entry=document.createElement('li');entry.textContent=name;names.append(entry)
+  }
+  if(summary.count>summary.names.length){
+   const entry=document.createElement('li');entry.textContent='Showing the first '+summary.names.length+' entries';names.append(entry)
+  }
+  $('#zipContents').hidden=false
+  const basename=summary.folder.split('/').pop()
+  for(const path of new Set(['.',...Array.from($('#locations').querySelectorAll('[data-folder]'),b=>b.dataset.folder)])){
+   const button=document.createElement('button');button.type='button';button.textContent=path==='.'?'Root':path
+   button.onclick=()=>{folder.value=path==='.'?basename:path+'/'+basename;folder.focus()}
+   locations.append(button)
+  }
+  await watch(await api('extractStatus',id))
+ }catch(err){if(current()){$('#zipSummary').textContent='';status.textContent=err.message}}
+}
+$('#closeZIP').onclick=()=>$('#zipDialog').close()
 async function run(action,id){
+ if(action==='openZIP'){
+  const task=tasks.find(t=>t.gid===id)
+  if(task)await openZIP(task)
+  return
+ }
  if(action==='copy'||action==='move'){
   const task=tasks.find(t=>t.gid===id)
   if(task)return action==='copy'?copyLink(task.files[0].uris[0].uri):openMove(task)
