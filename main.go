@@ -56,6 +56,8 @@ func add(raw, folder string) (json.RawMessage, error) {
 	return addWithOptions(raw, folder, "", 0)
 }
 
+var downloadKeys = []string{"gid", "dir", "status", "totalLength", "completedLength", "downloadSpeed", "files", "errorMessage", "errorCode"}
+
 func action(req request, admin bool) (any, error) {
 	queueMu.Lock()
 	defer queueMu.Unlock()
@@ -80,7 +82,7 @@ func action(req request, admin bool) (any, error) {
 	case "inspectZIP", "extract", "extractStatus", "cancelExtract":
 		return archiveAction(req)
 	case "list":
-		keys := []string{"gid", "dir", "status", "totalLength", "completedLength", "downloadSpeed", "files", "errorMessage", "errorCode"}
+		keys := downloadKeys
 		active, e := rpc("tellActive", keys)
 		if e != nil {
 			return nil, e
@@ -90,9 +92,9 @@ func action(req request, admin bool) (any, error) {
 			return nil, e
 		}
 		stopped, e := rpc("tellStopped", -1, 1000, keys)
-		if e == nil && len(archived) > 0 {
-			var results []json.RawMessage
-			if e = json.Unmarshal(stopped, &results); e != nil {
+		if e == nil {
+			results, e := mergeZIPHistory(stopped)
+			if e != nil {
 				return nil, e
 			}
 			for _, raw := range archived {
@@ -265,6 +267,9 @@ func main() {
 		file.Close()
 	}
 	downloadRoot = root
+	if e = loadZIPHistory(); e != nil {
+		log.Fatal(e)
+	}
 	if e = loadFailures(); e != nil {
 		log.Fatal(e)
 	}
@@ -320,6 +325,13 @@ func main() {
 		log.Fatalf("aria2 exited: %v", e)
 	case <-signals:
 		server.Close()
+		queueMu.Lock()
+		if stopped, err := rpc("tellStopped", -1, 1000, downloadKeys); err == nil {
+			if _, err = mergeZIPHistory(stopped); err != nil {
+				log.Printf("Save completed ZIP history: %v", err)
+			}
+		}
+		queueMu.Unlock()
 		if runtime.GOOS == "windows" {
 			_, _ = rpc("shutdown")
 		} else {

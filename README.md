@@ -212,7 +212,7 @@ The optional `folder` field overrides the default for one job. The list response
 
 ## Storage and restarts
 
-Keep both Docker volumes mounted. Media and its .aria2 control files live in /downloads. The /config volume stores API key hashes, folder shortcuts, limits, routing rules and session state. Native services use a separate state directory. Standalone binaries default to a per-download-root directory under the user configuration directory. Override with `-config` or `ARIA2_WEB_CONFIG`. On first startup the application migrates legacy hidden state from the media folder. The unauthenticated `/healthz` endpoint returns 204 when aria2 responds. Protect it because saved URLs may contain credentials. Resume depends on HTTP range support. Completed history resets on restart. Removing a job leaves files on disk.
+Keep both Docker volumes mounted. Media and its .aria2 control files live in /downloads. The /config volume stores API key hashes, folder shortcuts, limits, routing rules and session state. Native services use a separate state directory. Standalone binaries default to a per-download-root directory under the user configuration directory. Override with `-config` or `ARIA2_WEB_CONFIG`. On first startup the application migrates legacy hidden state from the media folder. The unauthenticated `/healthz` endpoint returns 204 when aria2 responds. Protect it because saved URLs may contain credentials. Resume depends on HTTP range support. Completed ZIP entries survive restarts so you can extract them later. Other completed entries reset on restart. Removing a job leaves files on disk.
 
 ## Build from source
 

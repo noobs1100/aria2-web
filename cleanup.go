@@ -41,6 +41,9 @@ func loadFailures() error {
 }
 
 func clearResult(id string) (json.RawMessage, error) {
+	if found, err := clearZIPResult(id); found {
+		return json.RawMessage(`"OK"`), err
+	}
 	if _, ok := archived[id]; !ok {
 		result, err := rpc("removeDownloadResult", id)
 		if err == nil {
@@ -66,6 +69,13 @@ func clearResult(id string) (json.RawMessage, error) {
 }
 
 func resultStatus(id string) (json.RawMessage, error) {
+	if id != "" {
+		for _, raw := range zipHistory {
+			if completedZIP(raw) == id {
+				return raw, nil
+			}
+		}
+	}
 	if raw, ok := archived[id]; ok {
 		return raw, nil
 	}
