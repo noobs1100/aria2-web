@@ -89,12 +89,13 @@ h3{color:#e5ebf6}a,summary{color:#8eb6ff!important}
  .composer form button{align-self:center;padding:0 16px;border-radius:12px;background:#2964df}
  .destination{margin:8px 0 0;padding-top:10px;border-top:1px solid var(--line);gap:8px}
  .destination label{font-size:13px;color:var(--ink);font-weight:550}
- .destination input{min-width:0;flex:1;background:var(--soft);border:0;padding:8px 10px}
+ .destination input{min-width:0;flex:1 0 48%;background:var(--soft);border:0;padding:8px 10px}
  .destination input::placeholder{color:var(--ink)}
  .destination button{flex:none}
  #folderTools{align-items:center;justify-content:center;width:44px;padding:0;color:var(--blue);background:var(--soft);border:0}
  .destination:not(.expanded) :is(#saveFolder,#pinFolder){display:none}
  .destination.expanded :is(#saveFolder,#pinFolder){flex:1 0 45%;padding:6px;font-size:13px}
+ @media(max-width:365px){.destination input{flex-basis:42%}}
  #defaultFolder{display:block;margin-top:7px;font-size:12px}
  #locations:empty{display:none}
  #locations button{min-height:40px}
