@@ -65,21 +65,128 @@ h3{color:#e5ebf6}a,summary{color:#8eb6ff!important}
 #locations button,#choices button,#cancelMove{background:#233756;color:#b5d1ff;border-color:#3c5277}
 #locations button[aria-pressed=true],#locations button:hover{background:#315895}
 }
+.mobileOnly{display:none}
+@media(max-width:760px){
+ :root{--panel:#fff;--line:#dae2ee;--ink:#50627b;--soft:#eef3fc;--blue:#2259ce;--track:#e5ebf5;--green:#087659}
+ @media(prefers-color-scheme:dark){
+  :root{--panel:#192335;--line:#303e54;--ink:#b2bfd4;--soft:#263650;--blue:#a1c4ff;--track:#34435c;--green:#60dfb6}
+  body{background:#0e1522}
+ }
+ main{padding:0 15px calc(24px + env(safe-area-inset-bottom));max-width:620px}
+ .mobileOnly{display:flex}
+ header{padding:18px 0;gap:9px;font-size:19px}
+ header img{width:30px}
+ header a{order:3;margin:0!important;font-size:13px!important;text-decoration:none;padding:12px 0}
+ #connection{font-size:12px;margin-right:4px}
+ #connection.online{color:var(--green)}
+ input,textarea,select{font-size:16px;min-width:0}
+ button,select,input:not([type=checkbox]){min-height:44px;border-radius:10px}
+ button{touch-action:manipulation}
+ .composer,tr,#empty{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:14px}
+ .composer form{align-items:stretch}
+ #url{background:transparent;resize:none;border:0;padding:3px 0;line-height:1.42;min-height:55px}
+ #url::placeholder{color:var(--ink)}
+ .composer form button{align-self:center;padding:0 16px;border-radius:12px;background:#2964df}
+ .destination{margin:8px 0 0;padding-top:10px;border-top:1px solid var(--line);gap:8px}
+ .destination label{font-size:13px;color:var(--ink);font-weight:550}
+ .destination input{min-width:0;flex:1;background:var(--soft);border:0;padding:8px 10px}
+ .destination input::placeholder{color:var(--ink)}
+ .destination button{flex:none}
+ #folderTools{align-items:center;justify-content:center;width:44px;padding:0;color:var(--blue);background:var(--soft);border:0}
+ .destination:not(.expanded) :is(#saveFolder,#pinFolder){display:none}
+ .destination.expanded :is(#saveFolder,#pinFolder){flex:1 0 45%;padding:6px;font-size:13px}
+ #defaultFolder{display:block;margin-top:7px;font-size:12px}
+ #locations:empty{display:none}
+ #locations button{min-height:40px}
+ #locations button+button{min-width:36px}
+ details{margin:0}
+ summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px;font-weight:500;color:var(--blue)}
+ summary::-webkit-details-marker{display:none}
+ summary:after{content:'';width:7px;height:7px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;margin:0 5px 4px 10px}
+ details[open]>summary:after{transform:rotate(225deg);margin-top:6px}
+ .composer{padding-bottom:3px}
+ #settings{padding:0 5px}
+ .options{align-items:stretch}
+ .options label{flex-basis:100%}
+ .options textarea{flex-basis:100%}
+ footer{padding:8px 2px 12px;gap:6px}
+ #count{font-size:18px;font-weight:650;letter-spacing:-.4px;color:var(--ink)}
+ #speed{font-size:14px;color:var(--green);font-weight:600;font-variant-numeric:tabular-nums}
+ nav{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;margin:0}
+ nav>*{font-size:13px;font-weight:500;padding:6px 9px;background:var(--panel);border-color:var(--line);margin:0}
+ nav select{width:100%;text-overflow:ellipsis}
+ main>label{display:flex;align-items:center;min-height:46px;color:var(--ink);font-size:13px}
+ input[type=checkbox]{width:19px;height:19px;margin:0 10px 0 0}
+ #bulk button{padding:7px 11px;font-size:13px}
+ #error{overflow-wrap:anywhere}
+ section,table,tbody{display:block;width:100%;border:0;background:transparent;white-space:normal;overflow:visible}
+ thead{display:none}
+ tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px 12px;margin-bottom:12px}
+ tr:has(:checked){border-color:var(--blue)}
+ td{border:0;padding:0;min-width:0;color:var(--ink);font-size:13px}
+ td:first-child{grid-column:1/-1;max-width:none;width:auto;font-size:15px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;color:inherit}
+ td:first-child{position:relative;padding-left:29px}
+ td:first-child input{position:absolute;left:0;top:1px}
+ td small{font-weight:400;margin:5px 0 0;font-size:12px}
+ td:nth-child(4){grid-area:2/1;font-weight:600;font-size:12px}
+ td:nth-child(2){grid-area:2/2/3/4;text-align:right;font-size:12px}
+ td:nth-child(3){grid-area:3/1/4/4;display:flex;align-items:center;font-weight:600}
+ progress{appearance:none;flex:1;min-width:0;height:6px;border:0;border-radius:9px;background:var(--track);overflow:hidden}
+ progress::-webkit-progress-bar{background:var(--track)}
+ progress::-webkit-progress-value{background:#4986fa;border-radius:9px}
+ tr:has(.complete) progress::-webkit-progress-value{background:var(--green)}
+ td:nth-child(5){grid-area:4/1}
+ td:nth-child(6){grid-area:4/2/5/4;text-align:right}
+ .noTasks :is(nav,footer,main>label){display:none}
+ .noTasks section{margin-top:14px}
+ td .buttons.folded button:is([data-action=remove],[data-action=move],[data-action=limit],[data-action=top],[data-action=deleteFailed],[data-action=removeDownloadResult],[data-action=restart]){display:none}
+ td .buttons button{flex:1 1 auto;justify-content:center;align-items:center;padding:7px 8px}
+ td .buttons button.mobileOnly{order:2}
+ #locations button+button{color:var(--blue)}
+ .composer[hidden]{display:none}
+ #toggleAdd{display:none}
+ main:not(.noTasks) #toggleAdd{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;background:#2964df;color:white;font-weight:600;border:none}
+ main:not(.noTasks) #toggleAdd[aria-expanded=true]{background:transparent;color:var(--blue);min-height:36px}
+ @media(max-width:365px){td:nth-child(2),td:nth-child(4){font-size:11px}tr{column-gap:5px}}
+ td .buttons button:is([data-action=pause],[data-action=retry],[data-action=unpause],[data-action=openZIP]){background:#2964df;color:white}
+ #connection.online{color:var(--green)!important}
+
+ tr:not(:has(.active)) td:last-child{grid-row:4}
+ #count{color:inherit}
+ tr:not(:has(.active)) td:is(:nth-child(5),:nth-child(6)){display:none}
+ td:last-child{grid-column:1/-1}
+ .buttons{justify-content:flex-start;gap:7px}
+ .buttons button{font-size:13px;padding:8px 12px;min-height:42px;overflow-wrap:anywhere}
+ td button{background:var(--soft);border:0;color:var(--blue);font-weight:550}
+ td button:is([data-action=pause],[data-action=unpause],[data-action=retry],[data-action=openZIP]){order:-1}
+ td button:is([data-action=remove],[data-action=deleteZIP],[data-action=deleteFailed]){color:#cf414e}
+ @media(prefers-color-scheme:dark){td button:is([data-action=remove],[data-action=deleteZIP]){color:#ffabb2}}
+ #empty{padding:38px 18px;line-height:1.55;font-size:14px}
+ #empty svg{display:block;margin:auto}
+ dialog{margin:auto auto 0;max-height:90dvh;width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+ dialog form{grid-template-columns:minmax(0,1fr);gap:12px}
+ dialog input{width:100%}
+ #notice{width:max-content;max-width:90vw;bottom:calc(22px + env(safe-area-inset-bottom))}
+ @media(max-width:365px){nav>*{padding:5px;font-size:12px}main{padding-inline:10px}#count{font-size:16px}header{gap:6px}#connection{font-size:11px}}
+}
 </style>
 <main>
 <header><img src="/icon.svg" alt=""><b>aria2-web</b><a href="/docs" style="font:14px system-ui;color:#245bd6;margin-left:12px">API & keys</a><small id="connection">Connecting…</small></header>
-<form><textarea id="url" rows="2" required placeholder="Paste HTTP or HTTPS links, one per line" aria-label="Download URLs"></textarea><button>＋ Add</button></form>
+<button id="toggleAdd" class="mobileOnly" aria-expanded="true" aria-controls="composer">Hide download form</button>
+<div class="composer" id="composer"><form><textarea id="url" rows="2" required placeholder="Paste links, one per line" aria-label="Download URLs"></textarea><button>＋ Add</button></form>
+<div class="destination"><label for="folder">Save to</label><input id="folder" placeholder="Default folder" autocomplete="off"><button class="mobileOnly" id="folderTools" aria-expanded="false" aria-label="Folder options"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM8 13h8m-4-4v8"/></svg></button><button id="pinFolder" type="button">Save location</button><button id="saveFolder" type="button">Save as default</button></div>
+<small id="defaultFolder" role="status"></small><div id="locations" aria-label="Saved locations"></div>
 <details><summary>Filename and speed</summary><div class="options">
 <label>Rename a single download<input id="filename" placeholder="Original filename"></label>
 <label>Limit per file (KiB/s, 0 unlimited)<input id="fileRate" type="number" min="0" value="0"></label></div></details>
-<div class="destination"><label for="folder">Save to</label><input id="folder" placeholder="Default folder" autocomplete="off"><button id="pinFolder" type="button">Save location</button><button id="saveFolder" type="button">Save as default</button></div>
-<small id="defaultFolder" role="status"></small><div id="locations" aria-label="Saved locations"></div>
+</div>
 <details id="settings"><summary>Download limits and categories</summary>
 <div class="options"><label>Global KiB/s (0 unlimited)<input type="number" min="0" id="globalRate"></label>
 <label>Concurrent downloads<input id="concurrent" type="number" min="1" max="100"></label></div>
 <label for="rules">Route by extension · one rule per line</label>
 <div class="options"><textarea id="rules" rows="3" placeholder="mp4,mkv = Movies&#10;mp3,flac = Music"></textarea><button id="apply">Save settings</button></div>
 <small>Manual folders take priority. Otherwise, matching filenames use these folders.</small></details>
+<footer><span id="count"></span><span id="speed"></span></footer>
 <nav><select aria-label="Filter downloads" id="filter"></select><button data-action="unpauseAll">▷ Resume all</button><button data-action="pauseAll">Ⅱ Pause all</button></nav>
 <label><input type="checkbox" id="selectAll">Select visible</label>
 <div id="bulk" hidden><b id="selectedCount"></b><button data-bulk="pause">Pause</button><button data-bulk="unpause">Resume</button><button data-bulk="remove">Remove selected</button><button data-bulk="deleteFailed">Delete failed files</button></div>
@@ -88,7 +195,7 @@ h3{color:#e5ebf6}a,summary{color:#8eb6ff!important}
 <table><thead><tr><th>Name</th><th>Size</th><th>Progress</th><th>Status</th><th>Speed</th><th>ETA</th><th></th></tr></thead><tbody></tbody></table>
 <div id="empty" hidden><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#8096b6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><h3>No downloads yet</h3>Paste a direct file link above to get started.</div>
 </section>
-<footer><span id="count"></span><span id="speed"></span></footer>
+
 <div id="notice" hidden role="status"></div>
 <dialog id="moveDialog">
 <form id="moveForm">
@@ -120,8 +227,22 @@ h3{color:#e5ebf6}a,summary{color:#8eb6ff!important}
 <script>
 const $=s=>document.querySelector(s), labels={all:'All downloads',active:'Downloading',waiting:'Queued',paused:'Paused',complete:'Completed',error:'Failed'}
 for(const [key,label] of Object.entries(labels)) $('#filter').add(new Option(label,key))
-const selected=new Set()
+const selected=new Set(), expandedRows=new Set()
 let tasks=[],busy=false
+const mobile=matchMedia('(max-width:760px)')
+let showComposer=null
+function updateComposer(){
+ const open=!mobile.matches||!tasks.length||showComposer!==false
+ $('#composer').hidden=!open
+ $('#toggleAdd').setAttribute('aria-expanded',String(open))
+ $('#toggleAdd').textContent=open?'Hide download form':'＋ New download'
+}
+$('#toggleAdd').onclick=()=>{
+ showComposer=$('#composer').hidden
+ updateComposer()
+ if(showComposer)$('#url').focus()
+}
+mobile.addEventListener('change',updateComposer)
 async function api(action,id,url,folder,extra={}){
  const r=await fetch('/ui',{method:'POST',headers:{'X-Aria-Web':'1'},body:JSON.stringify({action,id,url,folder,...extra})})
  if(!r.ok)throw Error(await r.text())
@@ -148,12 +269,12 @@ function draw(){
  if(t.dir){const path=document.createElement('small');path.className='muted';path.style.color='#617089';path.textContent=t.dir;name.append(path)}
  if(t.errorMessage){const msg=document.createElement('small');msg.textContent=(/range|resume/i.test(t.errorMessage)||t.errorCode==='8')?'Server refused resume. Start fresh keeps the partial file and uses a new name.':t.errorMessage;name.append(msg)}
  const total=+t.totalLength,done=+t.completedLength,rate=+t.downloadSpeed
- cell(total?size(total):'—')
+ cell(total?(state==='active'?size(done)+' / ':'')+size(total):'—')
  const pct=state=='complete'?100:total?Math.floor(100*done/total):null
  const bar=document.createElement('progress');bar.max=100;if(pct!=null)bar.value=pct
  cell(pct==null?size(done):pct+'%').prepend(bar)
  cell(labels[state]).className=state
- cell(rate?size(rate)+'/s':'—');cell(rate&&total?eta((total-done)/rate):'—')
+ cell(rate?size(rate)+'/s':'—');cell(rate&&total?eta((total-done)/rate)+' left':'—')
  const actions=document.createElement('div');actions.className='buttons';cell('').append(actions)
  function button(action,label){
  const b=document.createElement('button');b.textContent=label;b.dataset.action=action;b.dataset.id=t.gid;actions.append(b)
@@ -168,22 +289,44 @@ function draw(){
  if(state=='error'){button('retry','Retry');if(file.path&&(+t.completedLength>0||t.errorCode==='8'||/range|resume/i.test(t.errorMessage)))button('restart','Start fresh');if(file.path)button('deleteFailed','Delete files')}
  if(t.extractedTo){
   const note=document.createElement('small')
-  note.textContent='Extracted to '+t.extractedTo+(t.zipDeleted?' · ZIP deleted':'')
+  note.className='complete';note.textContent='Extracted to '+t.extractedTo+(t.zipDeleted?' · ZIP deleted':'')
   name.append(note)
   if(!t.zipDeleted)button('deleteZIP','Delete ZIP')
  }else if(state==='complete'&&/\.zip$/i.test(file.path))button('openZIP','Extract ZIP')
  if(['complete','error'].includes(state))button('removeDownloadResult','Clear')
  else button('remove','Remove')
+ if(actions.children.length>3){
+  const more=document.createElement('button')
+  more.className='mobileOnly'
+  more.dataset.id=t.gid
+  more.setAttribute('aria-label','More actions')
+  function updateActions(){
+   const expanded=expandedRows.has(t.gid)
+   actions.classList.toggle('folded',!expanded)
+   more.textContent=expanded?'Less':'More …'
+   more.setAttribute('aria-expanded',String(expanded))
+  }
+  more.onclick=()=>{
+   if(expandedRows.has(t.gid))expandedRows.delete(t.gid)
+   else expandedRows.add(t.gid)
+   updateActions()
+  }
+  actions.append(more)
+  updateActions()
+ }
  }
  selection()
+ if(showComposer===null)showComposer=!tasks.length||!!$('#url').value
+ updateComposer()
+ $('main').classList.toggle('noTasks',tasks.length===0)
  $('#empty').hidden=!!body.rows.length
  $('h3').textContent=filter=='all'?'No downloads yet':'No matching downloads'
  $('#count').textContent=tasks.length+' downloads · '+tasks.filter(t=>t.status=='active').length+' active'
  $('#speed').textContent='↓ '+size(tasks.reduce((a,t)=>a+Number(t.downloadSpeed),0))+'/s'
 }
 async function refresh(){
- try{tasks=(await api('list')).flat().filter(t=>t.status!='removed');draw();$('#connection').textContent='● Connected'}
- catch(e){$('#connection').textContent='Disconnected'}
+ try{tasks=(await api('list')).flat().filter(t=>t.status!='removed');draw();$('#connection').textContent='● Connected';$('#connection').classList.add('online')}
+ catch(e){$('#connection').textContent='Disconnected';$('#connection').classList.remove('online')}
 }
 let noticeTimer,moveID
 function notifyUser(text){
@@ -401,6 +544,10 @@ async function loadFolder(action='folder',value){
   selectLocation()
   $('#error').textContent=''
  }catch(e){$('#error').textContent=e.message}
+}
+$('#folderTools').onclick=()=>{
+ const open=$('.destination').classList.toggle('expanded')
+ $('#folderTools').setAttribute('aria-expanded',String(open))
 }
 $('#folder').oninput=selectLocation
 $('#saveFolder').onclick=()=>loadFolder('saveFolder',$('#folder').value.trim())
